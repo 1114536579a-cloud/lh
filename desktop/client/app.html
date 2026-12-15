@@ -1,11 +1,220 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LH Cargo</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="fix.css"><link rel="stylesheet" href="ui-2027.css"><link rel="stylesheet" href="auth.css"><link rel="stylesheet" href="detail.css"><link rel="stylesheet" href="ticket.css"></head><body>
-<section class="login" id="login"><div class="login-layout"><div class="login-story"><img src="icon.png"><p class="eyebrow">LIHUI CARGO · CLIENT DESKTOP</p><h2 data-t="loginStory">Все грузы в одном рабочем кабинете</h2><p data-t="loginStoryText">Добавляйте номера, следите за приёмкой, выбирайте отправку и получайте уведомления Telegram.</p><div class="login-benefits"><span data-t="benefit1">✓ Время приёмки и отправки</span><span data-t="benefit2">✓ Фото и история статусов</span><span data-t="benefit3">✓ Заявки на отправку</span></div></div><div class="login-card"><div class="login-logo"><img src="icon.png"><b>LiHui Cargo</b></div><h1 data-t="loginTitle">Вход в кабинет</h1><p data-t="loginLead">Управляйте всеми посылками в одном месте.</p><form id="loginForm"><label><span data-t="code">Номер клиента</span><input name="code" required autocomplete="username"></label><label><span data-t="password">Пароль</span><input name="password" type="password" required autocomplete="current-password"></label><label class="show-password"><input id="showPassword" type="checkbox"><span data-t="showPassword">Показать пароль</span></label><div class="message" id="loginMsg"></div><button data-t="loginBtn">Войти</button></form><div class="login-links"><button type="button" id="openApply" data-t="register">Подать заявку</button><button type="button" id="openRecover" data-t="forgot">Забыли пароль?</button></div><p class="approval-note" data-t="approvalNote">После регистрации заявка поступит администратору. Вход станет доступен после одобрения.</p><div class="lang"><button type="button" data-lang="ru" class="active">RU</button><button type="button" data-lang="zh">中文</button></div></div></div></section>
-<div class="shell hidden" id="app"><aside><div class="brand"><img src="icon.png"><div><b>LiHui Cargo</b><small data-t="desktop">Кабинет клиента</small></div></div><nav><button class="active" data-view="home" data-t="home">Главная</button><button data-view="packages" data-t="packages">Посылки</button><button data-view="shipments" data-t="shipments">Отправка</button></nav><div class="foot"><small id="telegramState">Telegram</small><button id="telegram">Подключить Telegram</button><button id="logout" data-t="logout">Выйти</button></div></aside><main><header><div><p class="eyebrow" data-t="client">КЛИЕНТСКИЙ ЦЕНТР</p><h1 id="title" data-t="home">Главная</h1></div><div class="user"><b id="userName">—</b><span id="userCode">—</span></div><div class="head-actions"><button id="langSwitch">中文</button><button id="refresh" data-t="refresh">Обновить</button></div></header>
-<div class="sync" id="sync">—</div><section class="view active" id="home"><div class="client-hero"><div><p class="eyebrow" data-t="client">КЛИЕНТСКИЙ ЦЕНТР</p><h2 data-t="welcome">Ваши грузы под контролем</h2><p data-t="welcomeText">Добавляйте номера заранее. После сканирования на складе статус и фотографии появятся здесь.</p></div><button data-go="packages" data-t="addNow">Добавить номера</button></div><div class="stats"><article><b id="total">0</b><span data-t="all">Всего номеров</span></article><article><b id="pending">0</b><span data-t="pending">Ещё не на складе</span></article><article><b id="warehouse">0</b><span data-t="warehouse">На складе</span></article><article><b id="dispatched">0</b><span data-t="sent">Отправлено</span></article><article class="warn"><b id="exceptions">0</b><span data-t="attention">Требует внимания</span></article></div><div class="home-grid"><div class="panel"><div class="panel-title"><h2 data-t="recent">Последние изменения</h2><button data-go="packages" data-t="viewAll">Все посылки</button></div><div id="recentPackages"></div></div><div class="panel guide"><p class="eyebrow">LIHUI CARGO</p><h2 data-t="nextStep">Что делать дальше</h2><div class="guide-step"><b>1</b><span data-t="step1">Добавьте номера до прибытия</span></div><div class="guide-step"><b>2</b><span data-t="step2">После приёмки появятся время и фото</span></div><div class="guide-step"><b>3</b><span data-t="step3">Выберите груз и подайте заявку</span></div></div></div></section>
-<section class="view" id="packages"><div class="toolbar"><input id="search" data-ph="search" placeholder="Поиск по номеру или товару"><button id="openAdd" data-t="add">+ Добавить номера</button><button id="shipSelected" disabled data-t="sendSelected">Отправить выбранные</button></div><div class="table"><table><thead><tr><th data-t="choose">Выбор</th><th data-t="tracking">Номер</th><th data-t="status">Статус</th><th data-t="weight">Вес</th><th data-t="intakeTime">Приёмка</th><th data-t="outboundTime">Отправка</th><th data-t="actions">Действия</th></tr></thead><tbody id="rows"></tbody></table></div></section>
-<section class="view" id="shipments"><div class="panel"><h2 data-t="shipments">Заявки на отправку</h2><div id="shipmentList"></div></div></section></main></div>
-<div class="modal" id="addModal"><div class="modal-card"><button class="close">×</button><h2 data-t="add">Добавить номера</h2><form id="addForm"><label><span data-t="trackingList">Номера, каждый с новой строки</span><textarea name="tracking" required></textarea></label><label><span data-t="goods">Товар</span><input name="description"></label><button data-t="save">Сохранить</button><div class="message" id="addMsg"></div></form></div></div>
-<div class="modal" id="detailModal"><div class="modal-card wide"><button class="close">×</button><div id="detail"></div></div></div>
-<div class="modal" id="applyModal"><div class="modal-card"><button class="close">×</button><p class="eyebrow">LIHUI CARGO</p><h2 data-t="registerTitle">Заявка на регистрацию</h2><p data-t="registerHelp">Заполните данные. После проверки администратор активирует ваш аккаунт.</p><form id="applyForm"><label><span data-t="nameCompany">Имя или компания</span><input name="name" required maxlength="80"></label><label><span data-t="contact">Телефон / Telegram / WhatsApp</span><input name="contact" required maxlength="120"></label><label><span data-t="business">Какие товары перевозите</span><textarea name="business" maxlength="600"></textarea></label><label><span data-t="newPassword">Пароль</span><input name="password" type="password" required minlength="8"></label><label><span data-t="confirmPassword">Повторите пароль</span><input name="confirm" type="password" required minlength="8"></label><label><span data-t="recovery">Контрольная информация</span><input name="recovery" required minlength="6"></label><small data-t="recoveryHint">Например: название компании и последние 4 цифры телефона. Сохраните эту информацию.</small><button data-t="submitApplication">Отправить заявку</button><div class="message" id="applyMsg"></div></form></div></div>
-<div class="modal" id="recoverModal"><div class="modal-card"><button class="close">×</button><p class="eyebrow">LIHUI CARGO</p><h2 data-t="recoverTitle">Восстановление пароля</h2><p data-t="recoverHelp">Введите номер клиента и контрольную информацию, указанную при регистрации.</p><form id="recoverForm"><label><span data-t="code">Номер клиента</span><input name="code" required></label><label><span data-t="recovery">Контрольная информация</span><input name="recovery" required></label><label><span data-t="newPassword">Новый пароль</span><input name="password" type="password" required minlength="8"></label><label><span data-t="confirmPassword">Повторите пароль</span><input name="confirm" type="password" required minlength="8"></label><button data-t="resetPassword">Изменить пароль</button><div class="message" id="recoverMsg"></div></form></div></div>
-<script src="app.js"></script><script src="fix.js"></script><script src="telegram-status.js"></script></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>LiHui Cargo</title>
+  <link rel="stylesheet" href="app.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <section class="auth" id="auth">
+    <div class="auth-brand">
+      <div class="brand"><img src="icon.png" alt=""><b>LiHui Cargo</b></div>
+      <div class="auth-intro">
+        <h1 data-t="authTitle">Ваши посылки<br>в одном кабинете</h1>
+        <p data-t="authIntro">Следите за приёмкой на складе в Китае, смотрите фото и оформляйте отправки.</p>
+        <ul class="auth-list">
+          <li data-t="authArrival">Приёмка и фотографии</li>
+          <li data-t="authRequests">Заявки на отправку</li>
+          <li data-t="authTracking">История и уведомления</li>
+        </ul>
+      </div>
+    </div>
+    <div class="auth-form-panel">
+      <div class="language" aria-label="Language"><button type="button" data-lang="ru">RU</button><button type="button" data-lang="zh">中文</button></div>
+      <div class="auth-form">
+        <h2 data-t="login">Вход</h2>
+        <p class="review-banner" data-review data-t="reviewMode" hidden>Демо · тестовые данные</p>
+        <p class="muted" id="loginEnvironment" data-t="liveLogin">Сервис LiHui Cargo</p>
+        <p class="muted" id="loginCodeHint" data-t="loginCodeHint">Скопируйте номер клиента из сообщения сотрудника, включая дефисы.</p>
+        <form id="loginForm">
+          <label><span data-t="customerCode">Номер клиента</span><input name="code" required maxlength="32" autocomplete="username" spellcheck="false" aria-describedby="loginCodeHint"></label>
+          <label><span data-t="password">Пароль</span><input name="password" type="password" required autocomplete="current-password"></label>
+          <label class="check"><input id="showPassword" type="checkbox"><span data-t="showPassword">Показать пароль</span></label>
+          <button class="btn primary" data-t="signIn">Войти</button>
+          <p class="feedback" id="loginMsg" role="status"></p>
+        </form>
+        <div class="auth-actions">
+          <button class="text-button" data-dialog="applyDialog" data-t="register">Подать заявку</button>
+          <button class="text-button" data-dialog="recoverDialog" data-t="forgot">Забыли пароль?</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="workspace" id="workspace" hidden>
+    <aside class="sidebar">
+      <div class="brand"><img src="icon.png" alt=""><div><b>LiHui Cargo</b><small data-t="clientPortal">Кабинет клиента</small></div></div>
+      <nav id="nav">
+        <button data-view="home"><span class="nav-icon icon-home" aria-hidden="true"></span><span data-t="home">Обзор</span></button>
+        <button data-view="packages"><span class="nav-icon icon-box" aria-hidden="true"></span><span data-t="packages">Посылки</span></button>
+        <button data-view="shipments"><span class="nav-icon icon-route" aria-hidden="true"></span><span data-t="shipments">Отправки</span></button>
+        <button data-view="caseCenter" id="caseNav" hidden><span class="nav-icon icon-exception" aria-hidden="true"></span><span data-t="caseCenter">Проблемы</span><b class="nav-count" id="caseCount" hidden></b></button>
+        <button data-view="account"><span class="nav-icon icon-account" aria-hidden="true"></span><span data-t="account">Настройки</span></button>
+      </nav>
+      <div class="sidebar-account">
+        <span class="account-avatar" id="avatar" aria-hidden="true">LH</span>
+        <div><b id="userName"></b><small id="userCode"></small></div>
+        <button class="sidebar-exit" id="logout" data-t="logout">Выйти</button>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <span id="sync" class="sync muted" role="status"></span>
+        <span class="review-banner" data-review data-t="reviewMode" hidden>Демо · тестовые данные</span>
+        <div class="language" aria-label="Language"><button type="button" data-lang="ru">RU</button><button type="button" data-lang="zh">中文</button></div>
+        <button class="btn subtle" id="refresh" data-t="refresh">Обновить</button>
+      </header>
+      <section class="page">
+        <header class="page-title"><div><h1 id="viewTitle"></h1><p class="muted" id="viewHelp"></p></div><button class="btn primary" id="pageAdd" data-dialog="addDialog" data-write data-t="add">Добавить номера</button></header>
+        <div id="globalMsg" class="feedback notice" role="status" hidden></div>
+        <section id="home" class="view">
+          <div class="overview">
+            <article class="hero">
+              <div><span data-t="mark">Маркировка клиента</span><strong id="heroMark"></strong></div>
+              <div class="hero-actions"><button class="btn hero-btn" id="copyMark" data-t="copyMark">Скопировать</button><button type="button" class="btn hero-btn" id="copyMarkInstructions" data-t="copyMarkInstructions">Для поставщика</button></div>
+            </article>
+            <div id="stats" class="stats"></div>
+          </div>
+          <div class="home-grid">
+            <article class="surface"><div class="panel-title"><h2 data-t="recent">Последние изменения</h2><button class="text-button" data-go="packages" data-t="viewAll">Все посылки</button></div><div id="recent"></div></article>
+            <article class="surface"><div class="panel-title"><h2 data-t="activeShipments">Отправки в работе</h2><button class="text-button" data-go="shipments" data-t="viewShipments">Все отправки</button></div><div id="recentShipments"></div></article>
+          </div>
+        </section>
+        <section id="packages" class="view surface" hidden>
+          <div class="filters"><input id="packageSearch" type="search" data-ph="packageSearch" data-label="packageSearch"><select id="packageFilter" data-label="filterStatus"></select></div>
+          <form class="history-filters" id="packageHistory" hidden>
+            <label><span data-t="dateFrom">С даты</span><input type="date" name="from"></label>
+            <label><span data-t="dateTo">По дату</span><input type="date" name="to"></label>
+            <button type="submit" class="btn subtle" data-t="searchHistory">Найти во всей истории</button>
+            <button type="button" data-reset-history="packages" class="text-button" data-t="resetHistory">Сбросить</button>
+          </form>
+          <div class="selection" id="selection"><div><b id="selectionCount"></b><button id="clearSelection" class="text-button" data-t="clearSelection">Сбросить</button></div><button id="requestShipment" class="btn primary" data-write data-t="requestShipment">Оформить отправку</button></div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th><input id="selectVisible" type="checkbox" data-label="selectVisible"></th><th data-t="number">Трек-номер</th><th data-t="status">Статус</th><th data-t="weight">Вес</th><th data-t="arrived">Приёмка</th><th data-t="sentAt">Отправка</th><th data-t="actions">Действия</th></tr></thead>
+              <tbody id="packageRows"></tbody>
+            </table>
+          </div>
+          <p class="muted list-limit" id="packageLimit"></p>
+          <div class="history-controls" id="packagesPagination" hidden></div>
+          <p class="feedback list-limit" id="packagesHistoryNotice" role="status" hidden></p>
+        </section>
+        <section id="shipments" class="view" hidden>
+          <div class="surface shipment-surface">
+            <div class="filters"><input id="shipmentSearch" type="search" data-ph="shipmentSearch" data-label="shipmentSearch"><select id="shipmentFilter" data-label="filterStatus"></select></div>
+            <form class="history-filters" id="shipmentHistory" hidden>
+              <label><span data-t="dateFrom">С даты</span><input type="date" name="from"></label>
+              <label><span data-t="dateTo">По дату</span><input type="date" name="to"></label>
+              <button type="submit" class="btn subtle" data-t="searchHistory">Найти во всей истории</button>
+              <button type="button" data-reset-history="shipments" class="text-button" data-t="resetHistory">Сбросить</button>
+            </form>
+            <div id="shipmentList" class="shipment-list"></div>
+            <div class="history-controls" id="shipmentsPagination" hidden></div>
+            <p class="feedback list-limit" id="shipmentsHistoryNotice" role="status" hidden></p>
+          </div>
+        </section>
+        <section id="caseCenter" class="view surface" hidden>
+          <div class="filters case-filters"><select id="caseStatus" data-label="filterStatus"></select><button type="button" class="btn subtle" id="loadCases" data-t="refresh">Обновить</button></div>
+          <p class="feedback list-limit" id="caseNotice" role="status" hidden></p>
+          <div id="caseList" class="case-list"></div>
+        </section>
+        <section id="account" class="view account-grid" hidden>
+          <article class="surface settings-card">
+            <div class="panel-title"><h2>Telegram</h2></div>
+            <p class="muted" data-t="telegramHelp">Получайте сообщения о поступлении и отправке посылок.</p>
+            <p id="telegramState"></p><button class="btn subtle" data-write id="telegram"></button>
+          </article>
+          <article class="surface settings-card">
+            <div class="panel-title"><h2 data-t="security">Безопасность</h2></div>
+            <p id="recoveryState" class="muted"></p>
+            <div class="settings-actions"><button class="btn subtle" data-dialog="changeDialog" data-write data-t="changePassword">Изменить пароль</button><button class="btn subtle" data-dialog="setRecoveryDialog" data-write data-t="setRecovery">Настроить восстановление</button></div>
+          </article>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="applyDialog"><section class="dialog-card"><button type="button" class="close" data-close data-label="close">×</button>
+    <h2 data-t="registerTitle">Заявка на регистрацию</h2><p class="muted" data-t="registerHelp">После проверки менеджер сообщит ваш номер клиента.</p>
+    <form id="applyForm">
+      <label><span data-t="requestedCustomerCode">Код клиента (маркировка)</span><input name="customerCode" required minlength="2" maxlength="24" placeholder="LH110" spellcheck="false" aria-describedby="requestedCodeExample"></label>
+      <small class="muted" id="requestedCodeExample" data-t="requestedCodeExample">Например, LH110.</small>
+      <label><span data-t="contact">Телефон или мессенджер</span><input name="contact" required minlength="4" maxlength="120"></label>
+      <label><span data-t="goods">Описание товара</span><textarea name="business" maxlength="600"></textarea></label>
+      <div class="form-grid">
+        <label><span data-t="password">Пароль</span><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+        <label><span data-t="repeatPassword">Повторите пароль</span><input name="confirmPassword" type="password" required minlength="8" autocomplete="new-password"></label>
+      </div>
+      <label><span data-t="recovery">Секретная фраза для восстановления</span><input name="recovery" type="password" required minlength="6" maxlength="120" autocomplete="off"></label>
+      <p class="muted hint" data-t="recoveryHint">Запомните фразу. Она понадобится, если вы забудете пароль.</p>
+      <button class="btn primary" data-t="submitApplication">Подать заявку</button><p id="applyMsg" class="feedback" role="status"></p>
+    </form>
+  </section></dialog>
+
+  <dialog id="recoverDialog"><section class="dialog-card"><button type="button" class="close" data-close data-label="close">×</button>
+    <h2 data-t="recoverTitle">Восстановление пароля</h2>
+    <form id="recoverForm">
+      <label><span data-t="customerCode">Номер клиента</span><input name="code" required maxlength="32" autocomplete="username"></label>
+      <label><span data-t="recovery">Секретная фраза для восстановления</span><input name="recovery" type="password" required minlength="6" maxlength="120" autocomplete="off"></label>
+      <label><span data-t="newPassword">Новый пароль</span><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+      <label><span data-t="repeatPassword">Повторите пароль</span><input name="confirmPassword" type="password" required minlength="8" autocomplete="new-password"></label>
+      <button class="btn primary" data-t="changePassword">Изменить пароль</button><p id="recoverMsg" class="feedback" role="status"></p>
+    </form>
+  </section></dialog>
+
+  <dialog id="changeDialog"><section class="dialog-card"><button type="button" class="close" data-close data-label="close">×</button>
+    <h2 data-t="changePassword">Изменить пароль</h2>
+    <form id="changeForm">
+      <label><span data-t="currentPassword">Текущий пароль</span><input name="currentPassword" type="password" required autocomplete="current-password"></label>
+      <label><span data-t="newPassword">Новый пароль</span><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+      <label><span data-t="repeatPassword">Повторите пароль</span><input name="confirmPassword" type="password" required minlength="8" autocomplete="new-password"></label>
+      <button class="btn primary" data-write data-t="changePassword">Изменить пароль</button><p id="changeMsg" class="feedback" role="status"></p>
+    </form>
+  </section></dialog>
+
+  <dialog id="setRecoveryDialog"><section class="dialog-card"><button type="button" class="close" data-close data-label="close">×</button>
+    <h2 data-t="setRecovery">Настроить восстановление</h2>
+    <form id="setRecoveryForm">
+      <label><span data-t="currentPassword">Текущий пароль</span><input name="currentPassword" type="password" required autocomplete="current-password"></label>
+      <label><span data-t="recovery">Секретная фраза для восстановления</span><input name="recovery" type="password" required minlength="6" maxlength="120" autocomplete="off"></label>
+      <p class="muted hint" data-t="recoveryHint">Запомните фразу.</p>
+      <button class="btn primary" data-write data-t="save">Сохранить</button><p id="setRecoveryMsg" class="feedback" role="status"></p>
+    </form>
+  </section></dialog>
+
+  <dialog id="addDialog"><section class="dialog-card"><button type="button" class="close" data-close data-label="close">×</button>
+    <h2 data-t="add">Добавить номера</h2><p class="muted" data-t="addHelp">До 100 номеров за раз. Укажите каждый с новой строки или через запятую.</p>
+    <form id="addForm">
+      <label><span data-t="number">Трек-номер</span><textarea name="tracking" required rows="6" placeholder="YT00000000001&#10;SF00000000002" aria-describedby="addCounter"></textarea></label>
+      <p class="muted" id="addCounter" role="status"></p>
+      <div class="form-grid">
+        <label><span data-t="carrier">Перевозчик</span><input name="courier" maxlength="60"></label>
+        <label><span data-t="orderRef">Ваш номер заказа</span><input name="orderReference" maxlength="80"></label>
+      </div>
+      <label><span data-t="goods">Описание товара</span><input name="description" maxlength="180"></label>
+      <button class="btn primary" data-write data-t="save">Сохранить</button><p id="addMsg" class="feedback" role="status"></p>
+    </form>
+  </section></dialog>
+
+  <dialog id="requestDialog"><section class="dialog-card"><button type="button" class="close" data-close data-label="close">×</button>
+    <h2 data-t="requestShipment">Оформить отправку</h2><p class="muted" id="requestSummary"></p>
+    <form id="requestForm">
+      <div class="request-preview" id="requestPreview"></div>
+      <label><span data-t="note">Комментарий к отправке</span><textarea name="note" maxlength="500" data-ph="noteHelp"></textarea></label>
+      <button class="btn primary" data-write data-t="submitShipment">Отправить заявку</button><p class="feedback" id="requestMsg" role="status"></p>
+    </form>
+  </section></dialog>
+
+  <dialog id="detailDialog" class="wide"><section class="dialog-card">
+    <button type="button" class="close" data-close data-label="close">×</button><div id="detailBody"></div>
+  </section></dialog>
+  <dialog id="confirmDialog"><section class="dialog-card">
+    <h2 id="confirmTitle"></h2><p class="muted" id="confirmText"></p>
+    <div class="dialog-actions"><button class="btn subtle" type="button" data-close data-t="back">Назад</button><button class="btn danger" id="confirmAction" type="button"></button></div>
+    <p class="feedback" id="confirmMsg" role="status"></p>
+  </section></dialog>
+</body>
+</html>

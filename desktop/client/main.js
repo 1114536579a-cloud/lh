@@ -1,15 +1,418 @@
-const{app,BrowserWindow,ipcMain,session,shell,Notification,dialog}=require('electron');const{autoUpdater}=require('electron-updater');const fs=require('fs'),path=require('path');const BASE='https://www.lihui-cargo.ru';let win;const dataDir=()=>process.platform==='win32'?path.join(path.dirname(process.execPath),'data'):path.join(app.getPath('appData'),'LiHui Cargo'),cacheFile=()=>path.join(dataDir(),'client-cache.json');
-function trusted(e){return win&&e.sender===win.webContents&&e.senderFrame===e.sender.mainFrame&&e.senderFrame.url.startsWith('file:')}
-async function api(route,o={}){const r=await session.fromPartition('persist:lh-client').fetch(`${BASE}/api/${route}`,{method:o.method||'GET',headers:{'content-type':'application/json'},body:o.body?JSON.stringify(o.body):undefined,credentials:'include'}),d=await r.json().catch(()=>({error:'Ошибка сервера'}));if(!r.ok)throw Error(d.error||`Ошибка (${r.status})`);return d}
-function readCache(){try{return JSON.parse(fs.readFileSync(cacheFile(),'utf8'))}catch{return null}}function saveCache(x){fs.mkdirSync(dataDir(),{recursive:true});const t=cacheFile()+'.tmp';fs.writeFileSync(t,JSON.stringify(x,null,2));fs.renameSync(t,cacheFile())}
-app.setName('LH客户中心');app.setPath('userData',path.join(dataDir(),'runtime'));app.whenReady().then(()=>{
-ipcMain.handle('login',async(e,x)=>{if(!trusted(e))throw Error('Invalid');return api('login',{method:'POST',body:x})});ipcMain.handle('logout',async e=>{if(!trusted(e))throw Error('Invalid');return api('logout',{method:'POST',body:{}})});ipcMain.handle('me',async e=>{if(!trusted(e))throw Error('Invalid');return api('me')});
-ipcMain.handle('apply',async(e,x)=>{if(!trusted(e))throw Error('Invalid');return api('apply',{method:'POST',body:x})});
-ipcMain.handle('recover',async(e,x)=>{if(!trusted(e))throw Error('Invalid');return api('recover-password',{method:'POST',body:x})});
-ipcMain.handle('load',async e=>{if(!trusted(e))throw Error('Invalid');try{const previous=readCache(),[dashboard,packages,shipments,account]=await Promise.all([api('dashboard'),api('packages'),api('shipments'),api('me')]),oldStatus=new Map((previous?.packages?.packages||[]).map(p=>[p.id,p.status])),changes=(packages.packages||[]).filter(p=>oldStatus.has(p.id)&&oldStatus.get(p.id)!==p.status).map(p=>({id:p.id,tracking:p.tracking_number,from:oldStatus.get(p.id),to:p.status}));const x={dashboard,packages,shipments,account,changes,offline:false,syncedAt:new Date().toISOString()};saveCache(x);return x}catch(error){const x=readCache();if(x)return{...x,changes:[],offline:true,error:error.message};throw error}});
-ipcMain.handle('packages:add',async(e,x)=>{if(!trusted(e))throw Error('Invalid');return api('packages',{method:'POST',body:x})});ipcMain.handle('packages:delete',async(e,id)=>{if(!trusted(e))throw Error('Invalid');return api(`packages/${id}`,{method:'DELETE'})});ipcMain.handle('shipment:create',async(e,x)=>{if(!trusted(e))throw Error('Invalid');return api('shipments',{method:'POST',body:x})});
-ipcMain.handle('shipment:detail',async(e,id)=>{if(!trusted(e))throw Error('Invalid');return api(`shipments/${Number(id)}`)});
-ipcMain.handle('package:detail',async(e,id)=>{if(!trusted(e))throw Error('Invalid');const[detail,gallery,quote]=await Promise.all([api(`packages/${id}`),api(`packages/${id}/photos`),api(`packages/${id}/quote`)]);for(const p of gallery.photos){const r=await session.fromPartition('persist:lh-client').fetch(`${BASE}${p.url}`,{credentials:'include'});if(r.ok){const b=Buffer.from(await r.arrayBuffer());p.data=`data:${r.headers.get('content-type')||'image/jpeg'};base64,${b.toString('base64')}`}}return{detail,gallery,quote}});
-ipcMain.handle('telegram',async e=>{if(!trusted(e))throw Error('Invalid');const d=await api('telegram/link',{method:'POST',body:{}});await shell.openExternal(d.url);return{ok:true}});
-ipcMain.handle('notify',async(e,x)=>{if(!trusted(e))throw Error('Invalid');if(Notification.isSupported())new Notification({title:String(x?.title||'LiHui Cargo'),body:String(x?.message||''),icon:path.join(__dirname,'icon.png')}).show();return true});
-win=new BrowserWindow({width:1320,height:880,minWidth:1000,minHeight:680,title:'LH Cargo — Личный кабинет',icon:path.join(__dirname,'icon.png'),backgroundColor:'#eef2f6',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false}});win.removeMenu();win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());win.loadFile('app.html');if(app.isPackaged){autoUpdater.autoDownload=true;autoUpdater.autoInstallOnAppQuit=true;autoUpdater.on('update-downloaded',async()=>{const result=await dialog.showMessageBox(win,{type:'info',title:'LiHui Cargo',message:'发现新版本 / Доступна новая версия',detail:'更新已下载。现在重新启动并安装吗？\nОбновление загружено. Перезапустить и установить сейчас?',buttons:['立即更新 / Обновить','稍后 / Позже'],defaultId:0,cancelId:1});if(result.response===0)autoUpdater.quitAndInstall()});setTimeout(()=>autoUpdater.checkForUpdates().catch(()=>{}),5000)}});app.on('window-all-closed',()=>app.quit());
+'use strict';
+
+const { app, BrowserWindow, ipcMain, session, shell, Notification, dialog } = require('electron');
+const { autoUpdater } = require('electron-updater');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const poolReview = process.env.LH_POOL_REVIEW === '1';
+const baseUrl = poolReview ? 'http://127.0.0.1:18742' : 'https://www.lihui-cargo.ru';
+const partition = poolReview ? 'persist:lh-client-pool-review' : 'persist:lh-client';
+const page = path.join(__dirname, 'app.html');
+const dataDir = () => {
+  if (poolReview) return path.join(app.getPath('temp'), 'lh-package-pool-review', 'client');
+  return process.platform === 'win32'
+    ? path.join(path.dirname(process.execPath), 'data')
+    : path.join(app.getPath('appData'), 'LiHui Cargo');
+};
+const cacheFile = () => path.join(dataDir(), 'client-cache.json');
+
+let win, verifiedUser;
+let sessionRevision = 0;
+let loadPromise;
+const unavailable = { operations: false, cases: false, search: false, statements: false };
+
+function trusted(event) {
+  return win && event.sender === win.webContents && event.senderFrame === event.sender.mainFrame
+    && event.senderFrame.url === pathToFileURL(page).href;
+}
+
+class ApiError extends Error {
+  constructor(status, message = '', payload) {
+    super('LHHTTP:' + status + ':' + message);
+    this.status = status;
+    this.payload = payload;
+  }
+}
+
+async function api(route, { method = 'GET', body } = {}) {
+  let response;
+  try {
+    response = await session.fromPartition(partition).fetch(baseUrl + '/api/' + route, {
+      method, headers: { 'content-type': 'application/json' }, credentials: 'include',
+      signal: AbortSignal.timeout(18_000),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) })
+    });
+  } catch {
+    throw new ApiError(0, 'NetworkError');
+  }
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw new ApiError(response.status, payload?.error || '', payload);
+  if (!payload || typeof payload !== 'object') throw new ApiError(502);
+  return payload;
+}
+
+function readCache() {
+  try { return JSON.parse(fs.readFileSync(cacheFile(), 'utf8')); }
+  catch { return null; }
+}
+
+function saveCache(value) {
+  try {
+    fs.mkdirSync(dataDir(), { recursive: true });
+    const staging = cacheFile() + '.tmp';
+    fs.writeFileSync(staging, JSON.stringify(value, null, 2), { mode: 0o600 });
+    fs.renameSync(staging, cacheFile());
+  } catch {
+    // A cache write failure must not turn a successful sync into stale data.
+  }
+}
+
+function verifyCustomer(response) {
+  if (response.user?.role !== 'customer' || !response.user.id) throw new Error('CUSTOMER_REQUIRED');
+  verifiedUser = response.user;
+  return response;
+}
+
+function requireCustomer() {
+  if (!verifiedUser) throw new ApiError(401);
+  return verifiedUser;
+}
+
+function sessionChanged() {
+  sessionRevision++;
+  verifiedUser = null;
+  loadPromise = undefined;
+}
+
+async function secureLoad() {
+  const owner = requireCustomer(), revision = sessionRevision;
+  const cached = readCache();
+  const previous = cached?.account?.user?.id === owner.id ? cached : null;
+  try {
+    // Check the account first so old snapshots cannot be displayed for another session.
+    const account = await api('me');
+    if (sessionRevision !== revision || account.user?.id !== owner.id || account.user.role !== 'customer') {
+      throw new ApiError(401);
+    }
+    const results = await Promise.allSettled([api('dashboard'), api('packages'), api('shipments'), workflowCapabilities()]);
+    const failures = results.filter(result => result.status === 'rejected').map(result => result.reason);
+    const identityError = failures.find(error => error?.status === 401 || error?.status === 403);
+    if (identityError) throw identityError;
+    if (failures.length) throw failures[0];
+    if (sessionRevision !== revision) throw new ApiError(401);
+    const [dashboard, packages, shipments, workflow] = results.map(result => result.value);
+    const oldStatus = new Map((previous?.packages?.packages || []).map(item => [item.id, item.status]));
+    const changes = (packages.packages || []).filter(item => oldStatus.has(item.id) && oldStatus.get(item.id) !== item.status)
+      .map(item => ({ id: item.id, tracking: item.tracking_number, from: oldStatus.get(item.id), to: item.status }));
+    const value = { dashboard, packages, shipments, workflow, account, changes, offline: false, syncedAt: new Date().toISOString() };
+    verifiedUser = account.user;
+    saveCache(value);
+    return value;
+  } catch (error) {
+    if (sessionRevision !== revision) throw new ApiError(401);
+    if (error?.status === 401 || error?.status === 403) {
+      sessionChanged();
+      throw error;
+    }
+    if (previous && (error?.status === 0 || error?.status >= 500)) {
+      return { ...previous, changes: [], offline: true, error: error.message };
+    }
+    throw error;
+  }
+}
+
+function getSnapshot() {
+  if (!loadPromise) {
+    const pending = secureLoad().finally(() => { if (loadPromise === pending) loadPromise = undefined; });
+    loadPromise = pending;
+  }
+  return loadPromise;
+}
+
+function recordId(value) {
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id < 1) throw new ApiError(400);
+  return id;
+}
+
+async function workflowCapabilities() {
+  try {
+    const response = await api('workflow-capabilities');
+    return Object.fromEntries(Object.keys(unavailable).map(key => [key, response[key] === true]));
+  } catch (error) {
+    if (error.status === 404) return unavailable;
+    throw error;
+  }
+}
+
+function searchQuery(input, stages) {
+  const params = new URLSearchParams({ page: '1' });
+  const query = String(input?.q || '').trim().slice(0, 80);
+  if (query) params.set('q', query);
+  if (stages.includes(input?.status)) params.set('status', input.status);
+  for (const key of ['from', 'to']) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(input?.[key] || '')) params.set(key, input[key]);
+  }
+  const offset = Number(input?.offset);
+  if (Number.isSafeInteger(offset) && offset >= 0) params.set('offset', String(offset));
+  return params.toString();
+}
+
+async function shipmentDetail(id) {
+  const idText = recordId(id);
+  try { return await api('operations/shipments/' + idText); }
+  catch (error) {
+    if (error.status !== 404) throw error;
+    return api('shipments/' + idText);
+  }
+}
+
+const csvLabel = {
+  mark: ['Номер клиента', '客户唛头'],
+  ticket: ['Номер груза', '货号'],
+  number: ['Трек-номер', '快递单号'],
+  box: ['Коробка', '箱号'],
+  goods: ['Описание', '货物'],
+  status: ['Статус посылки', '货件状态'],
+  weight: ['Вес, кг', '重量（公斤）'],
+  arrived: ['Приёмка', '入库时间'],
+  scanned: ['Выходное сканирование', '出库扫码时间'],
+  boxScanned: ['Сканирование в коробку', '装箱扫码时间'],
+  amount: ['Сумма', '费用'],
+  currency: ['Валюта', '币种'],
+  total: ['Итого по валюте', '按币种合计'],
+  source: ['Источник', '来源'],
+};
+const csvPackageStatus = {
+  submitted: ['Номер добавлен', '客户已添加'],
+  in_transit: ['В пути', '运输中'],
+  arrived: ['На складе', '已到仓'],
+  received: ['Принято', '仓库已签收'],
+  inspection: ['На проверке', '检查中'],
+  waiting_consolidation: ['Ожидает упаковки', '等待合箱'],
+  packed: ['Упаковано', '已打包'],
+  dispatched: ['Покинуло склад', '已出库'],
+  completed: ['Завершено', '已完成'],
+  exception: ['Требует внимания', '异常待处理'],
+};
+const csvSources = {
+  customer: ['Клиент', '客户申请'],
+  warehouse: ['Склад', '仓库补录'],
+  pool: ['Пул склада', '仓库从单号池补入'],
+  missed_intake: ['Без отдельной приёмки', '无入库扫码记录'],
+};
+
+function escapeCsv(value) {
+  // Keep numeric cells numeric. Prevent customer-supplied text from becoming a spreadsheet formula.
+  let text = String(value ?? '');
+  if (typeof value !== 'number' && (/^\s*[=+\-@＝＋－＠]/u.test(text) || /^[\t\r\n]/.test(text))) text = "'" + text;
+  return '"' + text.replace(/"/g, '""') + '"';
+}
+
+async function exportShipment(input) {
+  const id = recordId(input?.id);
+  const isStatement = input?.type === 'statement';
+  const pair = input?.language === 'zh' ? 1 : 0;
+  const result = isStatement ? await api('shipments/' + id + '/statement') : await shipmentDetail(id);
+  const { shipment, items = [] } = result;
+  const scanLabel = shipment.operations_enabled ? 'boxScanned' : 'scanned';
+  const fields = isStatement
+    ? ['mark', 'ticket', 'number', 'goods', 'weight', 'source', 'arrived', scanLabel, 'amount', 'currency']
+    : ['mark', 'ticket', 'number', 'box', 'goods', 'status', 'weight', 'source', 'arrived', scanLabel];
+  const rows = items.map(item => {
+    const source = csvSources[item.source_reason || item.source]?.[pair] || '';
+    const arrival = item.received_at || item.arrived_at || '';
+    const result = [shipment.customer_code, shipment.ticket_number, item.tracking_number];
+    if (isStatement) {
+      result.push(item.description, item.weight_kg, source, arrival, item.scanned_at, item.amount, item.currency);
+    } else {
+      result.push(item.box_code, item.description, csvPackageStatus[item.status]?.[pair] || '',
+        item.weight_kg, source, arrival, item.scanned_at);
+    }
+    return result;
+  });
+  if (isStatement) {
+    for (const entry of result.totals || []) {
+      rows.push(['', '', '', csvLabel.total[pair], '', '', '', '', entry.amount, entry.currency]);
+    }
+  }
+  const csv = '\uFEFF' + [fields.map(key => csvLabel[key][pair]), ...rows].map(row => row.map(escapeCsv).join(',')).join('\r\n');
+  const code = String(shipment.ticket_number || 'shipment-' + id).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60);
+  const chosen = await dialog.showSaveDialog(win, {
+    defaultPath: 'LiHui-' + code + (isStatement ? '-fees' : '-parcels') + '.csv',
+    filters: [{ name: 'CSV', extensions: ['csv'] }]
+  });
+  if (chosen.canceled || !chosen.filePath) return { saved: false };
+  const filePath = /\.csv$/i.test(chosen.filePath) ? chosen.filePath : chosen.filePath + '.csv';
+  await fs.promises.writeFile(filePath, csv, 'utf8');
+  return { saved: true };
+}
+
+function handle(name, callback, authenticated = true) {
+  ipcMain.handle(name, async (event, ...args) => {
+    if (!trusted(event)) throw new ApiError(403);
+    if (authenticated) requireCustomer();
+    return callback(...args);
+  });
+}
+
+async function clearSessionCookie() {
+  await session.fromPartition(partition).cookies.remove(baseUrl, 'lh_session');
+}
+
+async function packageDetail(id) {
+  const root = 'packages/' + recordId(id);
+  const [detail, gallery, quote] = await Promise.all([api(root), api(root + '/photos'), api(root + '/quote')]);
+  await Promise.allSettled((gallery.photos || []).map(async photo => {
+    if (!/^\/api\/photos\/\d+$/.test(photo.url)) return;
+    const response = await session.fromPartition(partition).fetch(baseUrl + photo.url, {
+      credentials: 'include', signal: AbortSignal.timeout(12_000)
+    });
+    const mime = response.headers.get('content-type')?.split(';')[0];
+    if (!response.ok || !/^image\/(?:jpeg|png|gif|webp|avif|bmp)$/.test(mime || '')) return;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    photo.data = 'data:' + mime + ';base64,' + bytes.toString('base64');
+  }));
+  return { detail, gallery, quote };
+}
+
+async function addTrackingNumbers(input) {
+  const revision = sessionRevision;
+  const numbers = Array.isArray(input?.trackingNumbers)
+    ? [...new Set(input.trackingNumbers.map(number => typeof number === 'string' ? number.trim().toUpperCase() : ''))]
+    : [];
+  if (!numbers.length || numbers.length > 100 || numbers.some(number => number.length < 5 || number.length > 80 || /\s/.test(number))) {
+    throw new ApiError(400, 'Проверьте номера отправлений');
+  }
+  const added = [];
+  const duplicates = [];
+  let matchedCount = 0;
+  // Older servers accept only 50 and silently truncate larger requests.
+  for (let start = 0; start < numbers.length; start += 50) {
+    const chunk = numbers.slice(start, start + 50);
+    if (revision !== sessionRevision) throw new ApiError(401);
+    let response;
+    try {
+      response = await api('packages', { method: 'POST', body: { ...input, trackingNumbers: chunk } });
+    } catch (error) {
+      if (revision !== sessionRevision) throw new ApiError(401);
+      if (error.status === 409 && Array.isArray(error.payload?.duplicates)) {
+        response = error.payload;
+      } else {
+        return { added, duplicates, matchedCount, unconfirmed: numbers.slice(start), error: error.message };
+      }
+    }
+    if (revision !== sessionRevision) throw new ApiError(401);
+    const chunkNumbers = new Set(chunk);
+    const chunkAdded = Array.isArray(response.added)
+      ? response.added.filter(item => chunkNumbers.has(item?.trackingNumber))
+      : [];
+    const acknowledged = new Set(chunkAdded.map(item => item.trackingNumber));
+    const chunkDuplicates = Array.isArray(response.duplicates)
+      ? [...new Set(response.duplicates)].filter(number => chunkNumbers.has(number) && !acknowledged.has(number))
+      : [];
+    added.push(...chunkAdded);
+    duplicates.push(...chunkDuplicates);
+    matchedCount += Number.isSafeInteger(response.matchedCount)
+      ? Math.min(chunkAdded.length, Math.max(0, response.matchedCount))
+      : chunkAdded.filter(item => item.matchedPool).length;
+    const unconfirmed = chunk.filter(number => !acknowledged.has(number) && !chunkDuplicates.includes(number));
+    if (unconfirmed.length) {
+      return { added, duplicates, matchedCount, unconfirmed: unconfirmed.concat(numbers.slice(start + 50)), error: 'LHHTTP:502:' };
+    }
+  }
+  return { added, duplicates, matchedCount, unconfirmed: [] };
+}
+
+function bindHandlers() {
+  handle('app:review', () => poolReview, false);
+  handle('login', async input => {
+    sessionChanged();
+    const result = await api('login', { method: 'POST', body: input });
+    if (result.user?.role !== 'customer') await clearSessionCookie();
+    return verifyCustomer(result);
+  }, false);
+  handle('logout', async () => {
+    sessionChanged();
+    await clearSessionCookie();
+    return { ok: true };
+  }, false);
+  handle('me', async () => verifyCustomer(await api('me')), false);
+  handle('load', getSnapshot);
+  handle('apply', input => api('apply', { method: 'POST', body: input }), false);
+  handle('recover', input => api('recover-password', { method: 'POST', body: input }), false);
+  handle('password:change', input => api('change-password', { method: 'POST', body: input }));
+  handle('recovery:save', input => api('recovery', { method: 'POST', body: input }));
+  handle('packages:add', addTrackingNumbers);
+  handle('packages:delete', id => api('packages/' + recordId(id), { method: 'DELETE' }));
+  handle('package:detail', packageDetail);
+  handle('packages:search', input => api('packages?' + searchQuery(input, ['', 'ready', 'pending', 'warehouse', 'dispatched', 'exceptions'])));
+  handle('shipment:create', input => api('shipments', { method: 'POST', body: input }));
+  handle('shipment:search', input => api('shipments?' + searchQuery(input, ['', 'requested', 'processing', 'dispatched', 'cancelled', 'picking', 'packing', 'ready', 'reviewed', 'handed_over'])));
+  handle('shipment:detail', shipmentDetail);
+  handle('shipment:statement', id => api('shipments/' + recordId(id) + '/statement'));
+  handle('shipment:export', exportShipment);
+  handle('cases:list', input => {
+    const status = ['open', 'resolved', 'all'].includes(input?.status) ? input.status : 'open';
+    return api('shipment-cases?status=' + status);
+  });
+  handle('cases:decision', (id, input) => {
+    const decision = input?.decision;
+    if (!['send_rest', 'wait_all', 'contact'].includes(decision)) throw new ApiError(400);
+    return api('shipment-cases/' + recordId(id) + '/decision', { method: 'POST', body: { decision } });
+  });
+  handle('shipment:cancel', id => api('shipments/' + recordId(id), { method: 'DELETE' }));
+  handle('telegram:unlink', () => api('telegram/link', { method: 'DELETE' }));
+  handle('telegram', async () => {
+    const data = await api('telegram/link', { method: 'POST', body: {} });
+    const url = new URL(data.url);
+    if (url.origin !== 'https://t.me' || url.pathname !== '/LiHuiCargoRuBot') throw new ApiError(502);
+    await shell.openExternal(url.href);
+    return { ok: true };
+  });
+  handle('notify', input => {
+    if (Notification.isSupported()) new Notification({
+      title: String(input?.title || 'LiHui Cargo'),
+      body: String(input?.message || '').slice(0, 500),
+      icon: path.join(__dirname, 'icon.png')
+    }).show();
+    return true;
+  });
+}
+
+function configureUpdates() {
+  if (!app.isPackaged || poolReview || process.env.LH_LOCAL_REVIEW === '1') return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-downloaded', async () => {
+    const result = await dialog.showMessageBox(win, {
+      type: 'info', title: 'LiHui Cargo', message: 'Доступна новая версия / 发现新版本',
+      detail: 'Обновление загружено. Перезапустить и установить сейчас?\n更新已下载。现在重新启动并安装吗？',
+      buttons: ['Обновить / 立即更新', 'Позже / 稍后'], defaultId: 0, cancelId: 1
+    });
+    if (result.response === 0) autoUpdater.quitAndInstall();
+  });
+  setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 5000);
+}
+
+app.setName('LH客户中心');
+app.setPath('userData', path.join(dataDir(), 'runtime'));
+app.whenReady().then(() => {
+  bindHandlers();
+  win = new BrowserWindow({
+    width: 1320, height: 880, minWidth: 850, minHeight: 630,
+    title: poolReview ? 'LiHui Cargo — 单号池验收 · Демо' : 'LiHui Cargo',
+    icon: path.join(__dirname, 'icon.png'), backgroundColor: '#f0f4fa', autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: false
+    }
+  });
+  win.removeMenu();
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', event => event.preventDefault());
+  win.loadFile(page);
+  configureUpdates();
+});
+app.on('window-all-closed', () => app.quit());

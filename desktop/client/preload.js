@@ -1,1 +1,34 @@
-const{contextBridge,ipcRenderer}=require('electron');const call=(name,...args)=>ipcRenderer.invoke(name,...args).catch(error=>{const message=String(error?.message||error).replace(/^Error invoking remote method '[^']+': Error:\s*/,'');throw new Error(message)});contextBridge.exposeInMainWorld('client',{login:x=>call('login',x),apply:x=>call('apply',x),recover:x=>call('recover',x),logout:()=>call('logout'),me:()=>call('me'),load:()=>call('load'),add:x=>call('packages:add',x),remove:id=>call('packages:delete',id),ship:x=>call('shipment:create',x),shipmentDetail:id=>call('shipment:detail',id),detail:id=>call('package:detail',id),telegram:()=>call('telegram'),notify:x=>call('notify',x)});
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+const call = (name, ...args) => ipcRenderer.invoke(name, ...args).catch(error => {
+  throw new Error(String(error?.message || error).replace(/^Error invoking remote method '[^']+': (?:Error: )?\s*/, '').replace(/^ApiError: /, ''));
+});
+
+contextBridge.exposeInMainWorld('client', {
+  reviewMode: () => call('app:review'),
+  login: input => call('login', input),
+  logout: () => call('logout'),
+  me: () => call('me'),
+  load: () => call('load'),
+  apply: input => call('apply', input),
+  recover: input => call('recover', input),
+  changePassword: input => call('password:change', input),
+  setRecovery: input => call('recovery:save', input),
+  add: input => call('packages:add', input),
+  remove: id => call('packages:delete', id),
+  detail: id => call('package:detail', id),
+  searchPackages: input => call('packages:search', input),
+  ship: input => call('shipment:create', input),
+  searchShipments: input => call('shipment:search', input),
+  shipmentDetail: id => call('shipment:detail', id),
+  shipmentStatement: id => call('shipment:statement', id),
+  exportShipment: input => call('shipment:export', input),
+  shipmentCases: input => call('cases:list', input),
+  decideCase: (id, input) => call('cases:decision', id, input),
+  cancelShipment: id => call('shipment:cancel', id),
+  telegram: () => call('telegram'),
+  unlinkTelegram: () => call('telegram:unlink'),
+  notify: input => call('notify', input)
+});
