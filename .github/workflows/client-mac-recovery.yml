@@ -1,0 +1,30 @@
+name: Build macOS client release
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: desktop/client
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: client-v1.2.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run build:mac -- --arm64
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: client-v1.2.5
+          fail_on_unmatched_files: true
+          files: |
+            desktop/client/dist/LH-Cargo-Client-macOS-*.dmg
+            desktop/client/dist/LH-Cargo-Client-macOS-*.zip
+            desktop/client/dist/LH-Cargo-Client-macOS-*.zip.blockmap
+            desktop/client/dist/latest-mac.yml
