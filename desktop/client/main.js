@@ -374,7 +374,7 @@ function bindHandlers() {
   });
   handle('notify', input => {
     if (Notification.isSupported()) new Notification({
-      title: String(input?.title || 'LiHui Cargo'),
+      title: String(input?.title || 'Cargo-1226'),
       body: String(input?.message || '').slice(0, 500),
       icon: path.join(__dirname, 'icon.png')
     }).show();
@@ -388,7 +388,7 @@ function configureUpdates() {
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on('update-downloaded', async () => {
     const result = await dialog.showMessageBox(win, {
-      type: 'info', title: 'LiHui Cargo', message: 'Доступна новая версия / 发现新版本',
+      type: 'info', title: 'Cargo-1226', message: 'Доступна новая версия / 发现新版本',
       detail: 'Обновление загружено. Перезапустить и установить сейчас?\n更新已下载。现在重新启动并安装吗？',
       buttons: ['Обновить / 立即更新', 'Позже / 稍后'], defaultId: 0, cancelId: 1
     });
@@ -397,13 +397,13 @@ function configureUpdates() {
   setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 5000);
 }
 
-app.setName('LH客户中心');
+app.setName('Cargo-1226');
 app.setPath('userData', path.join(dataDir(), 'runtime'));
 app.whenReady().then(() => {
   bindHandlers();
   win = new BrowserWindow({
     width: 1320, height: 880, minWidth: 850, minHeight: 630,
-    title: poolReview ? 'LiHui Cargo — 单号池验收 · Демо' : 'LiHui Cargo',
+    title: poolReview ? 'Cargo-1226 — 单号池验收 · Демо' : 'Cargo-1226',
     icon: path.join(__dirname, 'icon.png'), backgroundColor: '#f0f4fa', autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: false

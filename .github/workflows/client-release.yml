@@ -17,15 +17,15 @@ jobs:
           - os: windows-latest
             command: npm run build
             files: |
-              desktop/client/dist/LH-Cargo-Client-Windows-*.exe
-              desktop/client/dist/LH-Cargo-Client-Windows-*.exe.blockmap
+              desktop/client/dist/Cargo-1226-Windows-*.exe
+              desktop/client/dist/Cargo-1226-Windows-*.exe.blockmap
               desktop/client/dist/latest.yml
-          - os: macos-latest
-            command: npm run build:mac
+          - os: macos-15-intel
+            command: npm run build:mac -- --arm64
             files: |
-              desktop/client/dist/LH-Cargo-Client-macOS-*.dmg
-              desktop/client/dist/LH-Cargo-Client-macOS-*.zip
-              desktop/client/dist/LH-Cargo-Client-macOS-*.zip.blockmap
+              desktop/client/dist/Cargo-1226-macOS-*.dmg
+              desktop/client/dist/Cargo-1226-macOS-*.zip
+              desktop/client/dist/Cargo-1226-macOS-*.zip.blockmap
               desktop/client/dist/latest-mac.yml
     runs-on: ${{ matrix.os }}
     defaults:
