@@ -1,6 +1,7 @@
 'use strict';
 
 const copy = {
+  rememberCode:['Запомнить код','记住账号'],rememberPass:['Запомнить пароль','记住密码'],autoEnter:['Входить автоматически','自动登录'],
   authTitle: ['Ваши посылки в одном кабинете', '所有货件，一个工作台'],
   authIntro: ['Следите за приёмкой на складе в Китае, смотрите фото и оформляйте отправки.', '跟踪中国仓库签收、查看照片并申请发货。'],
   authArrival: ['Приёмка и фотографии', '签收记录与照片'],
@@ -21,7 +22,7 @@ const copy = {
   caseCenter: ['Проблемы', '异常处理'],
   caseCenterHelp: ['Посмотрите замечания склада и передайте, что делать с отправкой.', '查看仓库反馈，选择这票货接下来怎么处理。'],
   account: ['Настройки', '账户设置'],
-  logout: ['Выйти', '退出登录'],
+  logout: ['Сменить аккаунт / выйти', '退出 / 切换账号'],
   refresh: ['Обновить', '刷新'],
   add: ['Добавить номера', '添加单号'],
   mark: ['Маркировка клиента', '客户唛头'],
@@ -70,17 +71,20 @@ const copy = {
   temporaryPassword: ['Установите новый пароль взамен временного.', '请修改开户时使用的临时密码。'],
   close: ['Закрыть', '关闭'],
   registerTitle: ['Заявка на регистрацию', '申请客户账号'],
-  registerHelp: ['Укажите маркировку. Сотрудник подтвердит код для входа после проверки.', '填写客户唛头，仓库审核后会确认登录代码。'],
+  registerHelp: ['Укажите код с маркировки и задайте пароль. После одобрения склада войдите с этим кодом и паролем.', '填写唛头上的客户代码并设置密码。仓库审核通过后，用这个代码和密码登录。'],
   requestedCustomerCode: ['Код клиента (маркировка)', '客户代码（唛头）'],
   requestedCodeExample: ['Например, LH110.', '填写示例：LH110。'],
-  requestedCodeInvalid: ['Введите код, например LH110. Допустимы латинские буквы, цифры и дефис (-).', '请输入客户代码（唛头），例如 LH110。可使用英文字母、数字和半角横线（-）。'],
+  requestedCodeInvalid: ['Укажите код в формате LH110 или LH-110.', '请输入类似 LH110 或 LH-110 的客户代码。'],
+  passwordHelp: ['Не менее 8 символов, включая буквы и цифры.', '至少 8 个字符，包含字母和数字。'],
+  optionalRecovery: ['Настроить восстановление пароля (необязательно)', '设置找回密码信息（选填）'],
   contact: ['Телефон или мессенджер', '电话或即时联系方式'],
   goods: ['Описание товара', '货物说明'],
   repeatPassword: ['Повторите пароль', '确认密码'],
   recovery: ['Секретная фраза для восстановления', '找回密码的验证短语'],
   recoveryHint: ['Запомните фразу. Она понадобится, если вы забудете пароль.', '请记住这段短语，忘记密码时用于验证。'],
   submitApplication: ['Подать заявку', '提交开户申请'],
-  applyDone: ['Заявка принята. Менеджер сообщит номер клиента после проверки.', '申请已提交，审核后会收到客户编号。'],
+  applyDone: ['Заявка принята. После одобрения войдите со своим кодом и паролем.', '申请已提交。审核通过后，用客户代码和刚设置的密码登录。'],
+  codeInUse: ['Код уже зарегистрирован или ожидает проверки.', '此客户代码已注册或正在等待审核。'],
   recoverTitle: ['Восстановление пароля', '找回密码'],
   currentPassword: ['Текущий пароль', '当前密码'],
   newPassword: ['Новый пароль', '新密码'],
@@ -197,7 +201,16 @@ const copy = {
   photoArrival: ['Фото приёмки', '到仓照片'],
   photoPacking: ['Фото упаковки', '打包照片'],
   photoUnavailable: ['Не удалось открыть часть фотографий.', '部分照片暂时无法查看。'],
-  quote: ['Расчёт стоимости', '最新报价'],
+  quote: ['Расчёт за посылку', '单件报价'],
+  shipmentQuote: ['Расчёт за весь груз', '整票报价单'],
+  quoteLink: ['Расчёт', '整票报价'],
+  hasQuote: ['С расчётом стоимости', '有整票报价'],
+  viewSheet: ['Посмотреть расчёт', '查看报价单'],
+  saveSheet: ['Сохранить', '保存图片'],
+  enlargeSheet: ['Увеличить', '放大'],
+  fitSheet: ['По ширине', '适应宽度'],
+  sheetUnavailable: ['Расчёт временно недоступен. Откройте отправку ещё раз.', '报价单暂时无法查看，请重新打开发货记录。'],
+  sheetUpdated: ['Расчёт изменился. Откройте его заново и сохраните последнюю версию.', '报价单已更新，请重新打开后保存最新版。'],
   size: ['Размеры', '尺寸'],
   dimensionsUnit: ['см', '厘米'],
   weightUnit: ['кг', '公斤'],
@@ -212,9 +225,9 @@ const copy = {
   offline: ['Сохранённые данные · только просмотр', '离线缓存 · 仅可查看'],
   syncFailed: ['Синхронизация не удалась.', '同步失败。'],
   loginError: ['Неверный номер клиента или пароль.', '客户编号或密码错误。'],
-  loginCodeHint: ['Скопируйте номер клиента из сообщения сотрудника, включая дефисы.', '请复制仓库发给你的完整登录账号，保留横线。'],
+  loginCodeHint: ['Введите код клиента с маркировки, сохранив дефисы.', '请输入唛头上的客户代码，保留横线。'],
   loginCodeInvalid: ['Вставьте только номер клиента: латинские буквы, цифры и дефис (-).', '请只输入登录账号，使用英文字母、数字和半角横线（-）。'],
-  liveLogin: ['Сервис LiHui Cargo', '正式客户中心'],
+  liveLogin: ['Кабинет Cargo-1226', 'Cargo-1226 客户中心'],
   reviewLogin: ['Войдите с тестовым аккаунтом.', '请使用本地验收账号登录。'],
   loginLimited: ['Слишком много попыток входа. Проверьте номер клиента и пароль, затем повторите попытку.', '登录尝试过多。请先核对客户编号和密码，再重试。'],
   loginRetryIn: ['Повторите попытку через {seconds} сек.', '请在 {seconds} 秒后重试。'],
@@ -257,6 +270,8 @@ const serverErrors = new Map([
   ['Заявку нельзя отменить после начала сканирования', 'cancelConflict'],
   ['После приёмки на склад номер удалить нельзя', 'removeConflict'],
   ['Заявка уже получена. Пожалуйста, дождитесь ответа менеджера.', 'registrationDuplicate'],
+  ['Этот код уже зарегистрирован или ожидает проверки.', 'codeInUse'],
+  ['Укажите код в формате LH110', 'requestedCodeInvalid'],
   ['Telegram-бот ещё не подключён', 'telegramUnavailable'],
   ['Отправление не найдено', 'notFound'],
   ['Заявка на отправку не найдена', 'notFound'],
@@ -330,6 +345,7 @@ function feedback(selector, message, kind = 'error') {
 
 function translateStatic() {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'ru';
+  window.client.setLanguage?.(lang);
   for (const node of $$('[data-t]')) node.textContent = t(node.dataset.t);
   for (const node of $$('[data-ph]')) node.placeholder = t(node.dataset.ph);
   for (const node of $$('[data-label]')) node.setAttribute('aria-label', t(node.dataset.label));
@@ -449,7 +465,13 @@ function renderPackages() {
 
 function renderShipments() {
   const query = $('#shipmentSearch').value.trim().toLowerCase();
-  const filtered = state.history.shipments?.rows || shipments().filter(s => (!state.shipmentFilter || s.status === state.shipmentFilter)
+  const filter = $('#shipmentFilter');
+  const hasSheetSupport = shipments().some(row => 'quote_sheet_at' in row);
+  if (hasSheetSupport && !filter.querySelector('[value=quoted]')) filter.add(new Option(t('hasQuote'), 'quoted'));
+  if (!hasSheetSupport) filter.querySelector('[value=quoted]')?.remove();
+  filter.value = state.shipmentFilter;
+  const matchesStatus = s => state.shipmentFilter === 'quoted' ? !!s.quote_sheet_at : (!state.shipmentFilter || s.status === state.shipmentFilter);
+  const filtered = state.history.shipments?.rows || shipments().filter(s => matchesStatus(s)
     && (!query || [s.ticket_number, s.tracking_numbers, mark(s)].some(value => String(value || '').toLowerCase().includes(query))));
   $('#shipmentList').innerHTML = filtered.map(s => {
     const total = Number(s.item_count) || 0, scanned = Number(s.scanned_count) || 0;
@@ -460,7 +482,8 @@ function renderShipments() {
     return '<article class="shipment-card"><div><small>' + t('mark') + '</small><button type="button" class="text-button shipment-key" data-shipment="'
       + Number(s.id) + '">' + e(mark(s)) + '</button><small>' + t('dateRequested') + ' · ' + date(s.created_at, true) + '</small></div>'
       + '<div><small>' + t('shipmentCode') + '</small><b class="cargo">' + e(s.ticket_number || t('waitingCargo')) + '</b>'
-      + (s.dispatched_at ? '<small>' + t('dateComplete') + ' · ' + date(s.dispatched_at, true) + '</small>' : '') + '</div>'
+      + (s.dispatched_at ? '<small>' + t('dateComplete') + ' · ' + date(s.dispatched_at, true) + '</small>' : '')
+      + (s.quote_sheet_at ? '<button type="button" class="text-button" data-sheet="' + Number(s.id) + '">' + t('quoteLink') + ' · ' + date(s.quote_sheet_at, true) + '</button>' : '') + '</div>'
       + '<div>' + badge(stageLabel(stageOf(s))) + '<div class="progress"><progress value="' + scanned + '" max="' + Math.max(total, 1)
       + '" aria-label="' + t(s.stage ? 'boxScanned' : 'scanned') + '"></progress><b>' + scanned + '/' + total + '</b></div>'
       + (active ? '<small>' + t(s.stage ? 'boxNotScanned' : 'unscanned') + ' · ' + Math.max(0, total - scanned) + '</small>' : '') + '</div>'
@@ -636,6 +659,8 @@ function render() {
 
 function showAuth() {
   state.revision++;
+  state.detail = null;
+  clearSheet();
   state.user = null;
   state.data = null;
   state.syncing = false;
@@ -739,6 +764,10 @@ function openDialog(id) {
   if (!dialog || dialog.open) return;
   if (['changeDialog', 'setRecoveryDialog', 'addDialog', 'requestDialog'].includes(id) && readOnly()) return;
   if (id !== 'requestDialog') dialog.querySelector('form')?.reset();
+  if (id === 'applyDialog') {
+    $('#applyForm').elements.password.type = 'password';
+    $('#applyForm details').open = false;
+  }
   if (id === 'addDialog') renderAddCounter();
   for (const message of $$('.feedback', dialog)) message.textContent = '';
   dialog.showModal();
@@ -828,11 +857,92 @@ function renderPackageDetail(result) {
     + '<div class="facts"><div><span>' + t('arrived') + '</span><b>' + intakeTime + '</b></div>'
     + '<div><span>' + t('sentAt') + '</span><b>' + date(dispatchedAt) + '</b></div><div><span>' + t('weight')
     + '</span><b>' + formatWeight(item.weight_kg) + '</b></div></div>' + quoteBox
+    + (result.detail.shipment ? '<p><button type="button" class="text-button" data-shipment="' + Number(result.detail.shipment.id) + '">' + t('shipmentCode') + ' · ' + e(result.detail.shipment.ticket_number) + ' ›</button></p>' + quoteSummary(result.detail) : '')
     + '<section class="gallery"><h3>' + t('photos') + '</h3>' + (photosHtml.length ? '<div class="gallery-items">' + photosHtml.join('') + '</div>' : '')
     + (photos.length !== photosHtml.length ? '<p class="muted">' + t('photoUnavailable') + '</p>' : '')
     + (!photos.length ? '<p class="muted">' + t('noPhotos') + '</p>' : '') + '</section>'
     + '<section class="timeline"><h3>' + t('timeline') + '</h3>'
     + (history ? '<ol>' + history + '</ol>' : empty()) + '</section>';
+}
+
+let currentSheet = null;
+function clearSheet() {
+  currentSheet = null;
+  $('#sheetImage').removeAttribute('src');
+  $('#sheetImage').alt = '';
+  $('#sheetZoom').disabled = true;
+  $('#saveSheet').disabled = true;
+  $('#sheetZoom').setAttribute('aria-pressed', 'false');
+  text('#sheetZoom', t('enlargeSheet'));
+  text('#sheetInfo', '');
+  $('.sheet-image').classList.remove('enlarged');
+  $('.sheet-image').hidden = true;
+}
+
+async function openQuoteSheet(id) {
+  const dialog = $('#sheetDialog');
+  if (dialog.open) return;
+  clearSheet();
+  const token = { id };
+  currentSheet = token;
+  openDialog('sheetDialog');
+  feedback('#sheetMsg', t('loading'), 'info');
+  try {
+    const { sheet, data } = await window.client.previewQuoteSheet(id);
+    if (currentSheet !== token || !dialog.open) return;
+    token.sheetId = sheet.id;
+    const image = $('#sheetImage');
+    image.alt = t('shipmentQuote') + ' · ' + sheet.ticketNumber;
+    image.src = data;
+    await image.decode();
+    if (currentSheet !== token || !dialog.open) return;
+    text('#sheetInfo', sheet.ticketNumber + ' · ' + date(sheet.createdAt));
+    feedback('#sheetMsg', '');
+    $('.sheet-image').hidden = false;
+    $('.sheet-image').scrollTop = 0;
+    $('.sheet-image').scrollLeft = 0;
+    $('#sheetZoom').disabled = false;
+    $('#saveSheet').disabled = false;
+  } catch (error) {
+    if (currentSheet === token && dialog.open) {
+      const key = errorKey(error);
+      feedback('#sheetMsg', key === 'reconnect' ? t(key) : t('sheetUnavailable'));
+    }
+  }
+}
+
+$('#sheetDialog').onclose = () => {
+  if (!$('#sheetDialog').open) clearSheet();
+};
+$('#sheetImage').onclick = () => $('#sheetZoom').click();
+$('#sheetZoom').onclick = () => {
+  const enlarged = $('.sheet-image').classList.toggle('enlarged');
+  $('#sheetZoom').setAttribute('aria-pressed', String(enlarged));
+  text('#sheetZoom', t(enlarged ? 'fitSheet' : 'enlargeSheet'));
+};
+$('#saveSheet').onclick = async event => {
+  const token = currentSheet;
+  if (!token?.sheetId) return;
+  const button = event.currentTarget;
+  button.disabled = true;
+  feedback('#sheetMsg', t('loading'), 'info');
+  try {
+    const { saved } = await window.client.saveQuoteSheet(token.id, token.sheetId);
+    if (currentSheet === token) feedback('#sheetMsg', saved ? t('exportSaved') : '', 'success');
+  } catch (error) {
+    const key = errorKey(error);
+    if (currentSheet === token) feedback('#sheetMsg', t(key === 'notFound' ? 'sheetUpdated' : key));
+  } finally {
+    if (currentSheet === token) button.disabled = false;
+  }
+};
+
+function quoteSummary(result) {
+  if (result.quoteUnavailable) return '<p class="muted">' + t('sheetUnavailable') + '</p>';
+  if (!result.quoteSheet) return '';
+  return '<section class="sheet-summary"><div><h3>' + t('shipmentQuote') + '</h3><time>'
+    + date(result.quoteSheet.createdAt) + '</time></div><button class="btn subtle" type="button" data-sheet="'
+    + Number(result.shipment.id) + '">' + t('viewSheet') + '</button></section>';
 }
 
 function renderShipmentDetail(result, onlyUnscanned) {
@@ -864,7 +974,7 @@ function renderShipmentDetail(result, onlyUnscanned) {
     + '<div class="ticket-summary"><div>' + t('items') + '<b>' + entries.length + '</b></div><div>'
     + t(hasOperationStage ? 'picked' : 'scanned') + '<b>' + (hasOperationStage ? entries.filter(item => item.picked_at).length : scanned)
     + '</b></div><div>' + t(hasOperationStage ? 'boxCount' : 'unscanned') + '<b>' + (hasOperationStage ? boxes.length : entries.length - scanned) + '</b></div></div>'
-    + operationDetails(shipment, boxes, entries)
+    + quoteSummary(result) + operationDetails(shipment, boxes, entries)
     + '<div class="ticket-tools"><label><input id="onlyUnscanned" type="checkbox"' + (onlyUnscanned ? ' checked' : '')
     + '>' + t(hasOperationStage ? 'onlyWithoutBox' : 'onlyUnscanned') + '</label><button type="button" class="text-button" id="copyNumbers">' + t('copyNumbers')
     + '</button>' + (window.client.exportShipment ? '<button type="button" class="text-button" id="exportParcels">' + t('exportParcels') + '</button>' : '')
@@ -985,6 +1095,37 @@ function renderAddCounter() {
 }
 
 const exactLoginCode = value => /^[A-Za-z0-9-]{1,32}$/.test(value) ? value.toUpperCase() : '';
+const loginBox=document.querySelector('#loginForm');
+let remembered='';
+function loginOptions(){
+ const code=loginBox.elements.code.value.trim().toUpperCase();
+ return {useSaved:!!remembered&&code===remembered&&!loginBox.elements.password.value,choice:{code:$('#rememberCode').checked,save:$('#rememberPass').checked,auto:$('#autoEnter').checked}};
+}
+function forgetField(){
+ remembered='';
+ loginBox.elements.password.placeholder='';
+ loginBox.elements.password.required=true;
+}
+loginBox.elements.code.addEventListener('input',forgetField);
+loginBox.elements.password.addEventListener('input',forgetField);
+$('#autoEnter').onchange=()=>{if($('#autoEnter').checked)$('#rememberCode').checked=$('#rememberPass').checked=true};
+$('#rememberPass').onchange=()=>{if($('#rememberPass').checked)$('#rememberCode').checked=true;else $('#autoEnter').checked=false};
+$('#rememberCode').onchange=()=>{if(!$('#rememberCode').checked)$('#rememberPass').checked=$('#autoEnter').checked=false};
+async function readLoginChoice(service){
+ const prefs=await service.choice();
+ $('#rememberPass').disabled=$('#autoEnter').disabled=!prefs.available;
+ $('#rememberCode').checked=!!prefs.code;
+ $('#rememberPass').checked=prefs.saved;
+ $('#autoEnter').checked=prefs.auto;
+ if(prefs.code)loginBox.elements.code.value=prefs.code;
+ if(prefs.saved){
+   remembered=prefs.code;
+   loginBox.elements.password.value='';
+   loginBox.elements.password.required=false;
+   loginBox.elements.password.placeholder='••••••••';
+ }
+ return prefs.auto;
+}
 const loginField = $('#loginForm').elements.code;
 loginField.addEventListener('paste', event => {
   const raw = event.clipboardData?.getData('text/plain');
@@ -1004,7 +1145,7 @@ handleForm('loginForm', 'loginMsg', async (values, form) => {
   if (!code) return feedback('#loginMsg', t('loginCodeInvalid'));
   let response;
   try {
-    response = await window.client.login({ customerCode: code, password: values.password });
+    response = await window.client.login({ customerCode: code, password: values.password, ...loginOptions() });
   } catch (error) {
     const message = String(error?.message || '');
     if (message.startsWith('LHHTTP:429:')) {
@@ -1021,23 +1162,24 @@ handleForm('loginForm', 'loginMsg', async (values, form) => {
   await refresh();
 });
 handleForm('applyForm', 'applyMsg', async (values, form) => {
-  if (!passwordsMatch(values)) return feedback('#applyMsg', t('passwordMismatch'));
-  const code = values.customerCode.trim();
-  if (!/^[A-Za-z0-9-]{2,24}$/.test(code)) {
+  const code = values.customerCode.trim().toUpperCase();
+  if (code.length > 24 || !/^LH-?[0-9]+$/.test(code)) {
     form.elements.customerCode.focus();
     return feedback('#applyMsg', t('requestedCodeInvalid'));
   }
   await window.client.apply({
-    name: code.toUpperCase(), contact: values.contact.trim(), business: values.business.trim(),
+    name: code, customerCode: code, contact: values.contact.trim(),
     password: values.password, recoveryAnswer: values.recovery.trim()
   });
   form.reset();
+  form.elements.password.type = 'password';
+  forgetField(); $('#loginForm').elements.code.value = code;
   feedback('#applyMsg', t('applyDone'), 'success');
 });
 handleForm('recoverForm', 'recoverMsg', async (values, form) => {
   if (!passwordsMatch(values)) return feedback('#recoverMsg', t('passwordMismatch'));
   await window.client.recover({ customerCode: values.code.trim(), recoveryAnswer: values.recovery.trim(), newPassword: values.password });
-  $('#loginForm').elements.code.value = values.code.trim();
+  forgetField(); $('#loginForm').elements.code.value = values.code.trim();
   form.reset();
   $('#recoverDialog').close();
   feedback('#loginMsg', t('passwordChanged'), 'success');
@@ -1047,8 +1189,8 @@ handleForm('changeForm', 'changeMsg', async (values, form) => {
   await window.client.changePassword({ currentPassword: values.currentPassword, newPassword: values.password });
   form.reset();
   $('#changeDialog').close();
-  await refresh();
-  feedback('#globalMsg', t('passwordChanged'), 'success');
+  await window.client.logout(); showAuth(); forgetField();
+  feedback('#loginMsg', t('passwordChanged'), 'success');
 });
 handleForm('setRecoveryForm', 'setRecoveryMsg', async (values, form) => {
   await window.client.setRecovery({ currentPassword: values.currentPassword, recoveryAnswer: values.recovery.trim() });
@@ -1138,6 +1280,7 @@ document.addEventListener('click', event => {
     return setHistory(data.resetHistory, state.history[data.resetHistory]);
   }
   if ('shipment' in data) return detail('shipment', Number(data.shipment));
+  if ('sheet' in data) return openQuoteSheet(Number(data.sheet));
   if ('package' in data) return detail('package', Number(data.package));
   if ('bucket' in data) {
     state.packageFilter = data.bucket;
@@ -1162,6 +1305,9 @@ document.addEventListener('click', event => {
 });
 $('#showPassword').onchange = event => {
   $('#loginForm').elements.password.type = event.target.checked ? 'text' : 'password';
+};
+$('#showApplyPassword').onchange = event => {
+  $('#applyForm').elements.password.type = event.target.checked ? 'text' : 'password';
 };
 $('#packageSearch').oninput = () => setHistory('packages', state.history.packages);
 $('#packageFilter').onchange = event => {
@@ -1260,7 +1406,7 @@ $('#logout').onclick = async event => {
   button.disabled = true;
   try {
     await window.client.logout();
-    showAuth();
+    showAuth();forgetField();if(window.client.choice)await readLoginChoice(window.client);
     feedback('#loginMsg', '', 'info');
   } catch (error) {
     feedback('#globalMsg', t(errorKey(error)));
@@ -1297,6 +1443,10 @@ translateStatic();
 $('#addForm').elements.tracking.addEventListener('input', renderAddCounter);
 window.client.reviewMode?.().then(enabled => {
   if (enabled) {
+    if (!$('#loginForm').elements.code.value) {
+      $('#loginForm').elements.code.value = 'LH110-DEMO';
+      $('#loginForm').elements.password.value = 'PoolDemo2026!';
+    }
     for (const notice of $$('[data-review]')) notice.hidden = false;
     $('#loginEnvironment').dataset.t = 'reviewLogin';
     text('#loginEnvironment', t('reviewLogin'));
@@ -1307,6 +1457,13 @@ signIn.disabled = true;
 feedback('#loginMsg', t('autoLogin'), 'info');
 (async () => {
   try {
+    if(window.client.choice){
+      if(await readLoginChoice(window.client)){
+        signIn.disabled=false;
+        loginBox.requestSubmit();
+      }else feedback('#loginMsg','','info');
+      return;
+    }
     const response = await window.client.me();
     if (response.user.role !== 'customer') return feedback('#loginMsg', t('accountError'));
     feedback('#loginMsg', '', 'info');
@@ -1316,6 +1473,6 @@ feedback('#loginMsg', t('autoLogin'), 'info');
     const key = errorKey(error);
     feedback('#loginMsg', key === 'reconnect' ? '' : t(key));
   } finally {
-    signIn.disabled = false;
+    if(!signIn.dataset.busy)signIn.disabled = false;
   }
 })();

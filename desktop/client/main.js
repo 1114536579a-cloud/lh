@@ -7,7 +7,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const poolReview = process.env.LH_POOL_REVIEW === '1';
-const baseUrl = poolReview ? 'http://127.0.0.1:18742' : 'https://www.lihui-cargo.ru';
+const baseUrl = poolReview ? (process.env.LH_SHEET_DEMO === '1' ? 'http://127.0.0.1:18746' : 'http://127.0.0.1:18742') : 'https://www.lihui-cargo.ru';
 const partition = poolReview ? 'persist:lh-client-pool-review' : 'persist:lh-client';
 const page = path.join(__dirname, 'app.html');
 const dataDir = () => {
@@ -19,6 +19,7 @@ const dataDir = () => {
 const cacheFile = () => path.join(dataDir(), 'client-cache.json');
 
 let win, verifiedUser;
+let clientLanguage = 'ru';
 let sessionRevision = 0;
 let loadPromise;
 const unavailable = { operations: false, cases: false, search: false, statements: false };
@@ -151,6 +152,7 @@ function searchQuery(input, stages) {
   const params = new URLSearchParams({ page: '1' });
   const query = String(input?.q || '').trim().slice(0, 80);
   if (query) params.set('q', query);
+  if (input?.status === 'quoted' && stages.includes('requested')) params.set('quoted', '1');
   if (stages.includes(input?.status)) params.set('status', input.status);
   for (const key of ['from', 'to']) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(input?.[key] || '')) params.set(key, input[key]);
@@ -167,6 +169,66 @@ async function shipmentDetail(id) {
     if (error.status !== 404) throw error;
     return api('shipments/' + idText);
   }
+}
+
+async function quoteMetadata(id) {
+  const { sheet } = await api('shipments/' + id + '/quote-sheet');
+  if (!sheet) return null;
+  const url = '/api/shipments/' + id + '/quote-sheet/' + recordId(sheet.id) + '/image';
+  if (sheet.url !== url || !sheet.ticketNumber || sheet.customerCode !== requireCustomer().customerCode) {
+    throw new ApiError(403);
+  }
+  return sheet;
+}
+
+async function customerShipmentDetail(value) {
+  const id = recordId(value);
+  const revision = sessionRevision;
+  const result = await shipmentDetail(id);
+  if (result.shipment.ticket_number && result.quoteSheet === undefined) {
+    try {
+      result.quoteSheet = await quoteMetadata(id);
+    } catch (error) {
+      if ([401, 403].includes(error.status)) throw error;
+      // Older installations have no sheet endpoint. Other errors should still leave parcel details accessible.
+      if (error.status !== 404) result.quoteUnavailable = true;
+    }
+  }
+  if (sessionRevision !== revision) throw new ApiError(401);
+  return result;
+}
+
+async function quoteSheetImage(value, saveId) {
+  const revision = sessionRevision;
+  const id = recordId(value);
+  const sheet = await quoteMetadata(id);
+  if (!sheet || (saveId !== undefined && recordId(saveId) !== Number(sheet.id))) throw new ApiError(404);
+  const response = await session.fromPartition(partition).fetch(baseUrl + sheet.url, {
+    credentials: 'include', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(18_000)
+  });
+  if (!response.ok) throw new ApiError(response.status);
+  const mime = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  const limit = 8 * 1024 * 1024;
+  if (!['image/png', 'image/jpeg'].includes(mime) || Number(response.headers.get('content-length')) > limit) {
+    throw new ApiError(502);
+  }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > limit) throw new ApiError(502);
+  if (sessionRevision !== revision) throw new ApiError(401);
+  if (saveId === undefined) return { sheet, data: 'data:' + mime + ';base64,' + bytes.toString('base64') };
+
+  const extension = mime === 'image/png' ? 'png' : 'jpg';
+  const ticket = sheet.ticketNumber.replace(/[^A-Za-z0-9А-Яа-яЁё_-]/g, '_').slice(0, 50);
+  const chosen = await dialog.showSaveDialog(win, {
+    defaultPath: 'Cargo-1226-' + ticket + '-' + sheet.id + '.' + extension,
+    filters: [{ name: extension.toUpperCase(), extensions: [extension] }]
+  });
+  if (chosen.canceled || !chosen.filePath) return { saved: false };
+  if (sessionRevision !== revision) throw new ApiError(401);
+  const suffix = '.' + extension;
+  const filePath = chosen.filePath.toLowerCase().endsWith(suffix) ? chosen.filePath : chosen.filePath + suffix;
+  await fs.promises.writeFile(filePath, bytes);
+  return { saved: true };
 }
 
 const csvLabel = {
@@ -327,14 +389,15 @@ async function addTrackingNumbers(input) {
 }
 
 function bindHandlers() {
+  handle('login:choice',()=>vault.state(),false);
   handle('app:review', () => poolReview, false);
+  handle('app:language', value => { clientLanguage = value === 'zh' ? 'zh' : 'ru'; }, false);
   handle('login', async input => {
     sessionChanged();
-    const result = await api('login', { method: 'POST', body: input });
-    if (result.user?.role !== 'customer') await clearSessionCookie();
-    return verifyCustomer(result);
+    try{return await rememberedLogin(input)}catch(e){if(e.message==='CUSTOMER_REQUIRED')await clearSessionCookie();throw e}
   }, false);
   handle('logout', async () => {
+    vault.clear();
     sessionChanged();
     await clearSessionCookie();
     return { ok: true };
@@ -342,8 +405,8 @@ function bindHandlers() {
   handle('me', async () => verifyCustomer(await api('me')), false);
   handle('load', getSnapshot);
   handle('apply', input => api('apply', { method: 'POST', body: input }), false);
-  handle('recover', input => api('recover-password', { method: 'POST', body: input }), false);
-  handle('password:change', input => api('change-password', { method: 'POST', body: input }));
+  handle('recover', async input => {const r=await api('recover-password',{method:'POST',body:input});if(vault.state().code===input.customerCode.trim().toUpperCase())vault.clear();return r}, false);
+  handle('password:change', async input => {const r=await api('change-password',{method:'POST',body:input}); vault.clear();return r});
   handle('recovery:save', input => api('recovery', { method: 'POST', body: input }));
   handle('packages:add', addTrackingNumbers);
   handle('packages:delete', id => api('packages/' + recordId(id), { method: 'DELETE' }));
@@ -351,7 +414,10 @@ function bindHandlers() {
   handle('packages:search', input => api('packages?' + searchQuery(input, ['', 'ready', 'pending', 'warehouse', 'dispatched', 'exceptions'])));
   handle('shipment:create', input => api('shipments', { method: 'POST', body: input }));
   handle('shipment:search', input => api('shipments?' + searchQuery(input, ['', 'requested', 'processing', 'dispatched', 'cancelled', 'picking', 'packing', 'ready', 'reviewed', 'handed_over'])));
-  handle('shipment:detail', shipmentDetail);
+  handle('center', ({id,detail,mode,query,offset})=>id?api((detail?'shipments/':'center/')+recordId(id)):api('center?'+new URLSearchParams({mode,offset,q:query})));
+  handle('shipment:detail', customerShipmentDetail);
+  handle('shipment:quote-preview', id => quoteSheetImage(id));
+  handle('shipment:quote-save', (id, sheetId) => quoteSheetImage(id, recordId(sheetId)));
   handle('shipment:statement', id => api('shipments/' + recordId(id) + '/statement'));
   handle('shipment:export', exportShipment);
   handle('cases:list', input => {
@@ -387,10 +453,11 @@ function configureUpdates() {
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on('update-downloaded', async () => {
+    const chinese = clientLanguage === 'zh';
     const result = await dialog.showMessageBox(win, {
-      type: 'info', title: 'Cargo-1226', message: 'Доступна новая версия / 发现新版本',
-      detail: 'Обновление загружено. Перезапустить и установить сейчас?\n更新已下载。现在重新启动并安装吗？',
-      buttons: ['Обновить / 立即更新', 'Позже / 稍后'], defaultId: 0, cancelId: 1
+      type: 'info', title: 'Cargo-1226', message: chinese ? '发现新版本' : 'Доступна новая версия',
+      detail: chinese ? '更新已下载。现在重新启动并安装吗？' : 'Обновление загружено. Перезапустить и установить сейчас?',
+      buttons: chinese ? ['立即更新', '稍后'] : ['Обновить', 'Позже'], defaultId: 0, cancelId: 1
     });
     if (result.response === 0) autoUpdater.quitAndInstall();
   });
@@ -399,11 +466,22 @@ function configureUpdates() {
 
 app.setName('Cargo-1226');
 app.setPath('userData', path.join(dataDir(), 'runtime'));
+async function rememberedLogin(input){
+ const code=String(input.customerCode||'').trim().toUpperCase();
+ const credentials={customerCode:code,password:input.useSaved?vault.password(code):input.password};
+ if(!credentials.password)throw Error('LOGIN_REQUIRED');
+ try{
+  const response=await verifyCustomer(await api('login',{method:'POST',body:credentials}));
+  vault.save(code,credentials.password,input.choice);
+  return response;
+ }catch(error){if(input.useSaved&&error.status===401)vault.clear();throw error}
+}
+const vault=require('./remember.cjs')(dataDir(),require('electron').safeStorage);
 app.whenReady().then(() => {
   bindHandlers();
   win = new BrowserWindow({
     width: 1320, height: 880, minWidth: 850, minHeight: 630,
-    title: poolReview ? 'Cargo-1226 — 单号池验收 · Демо' : 'Cargo-1226',
+    title: 'Cargo-1226',
     icon: path.join(__dirname, 'icon.png'), backgroundColor: '#f0f4fa', autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: false

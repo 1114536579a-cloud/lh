@@ -7,7 +7,7 @@
   <title>Cargo-1226</title>
   <link rel="stylesheet" href="app.css">
   <script defer src="app.js"></script>
-</head>
+<link rel="stylesheet" href="center.css"><script defer src="center.js"></script></head>
 <body>
   <section class="auth" id="auth">
     <div class="auth-brand">
@@ -28,12 +28,12 @@
         <h2 data-t="login">Вход</h2>
         <p class="review-banner" data-review data-t="reviewMode" hidden>Демо · тестовые данные</p>
         <p class="muted" id="loginEnvironment" data-t="liveLogin">Сервис Cargo-1226</p>
-        <p class="muted" id="loginCodeHint" data-t="loginCodeHint">Скопируйте номер клиента из сообщения сотрудника, включая дефисы.</p>
+        <p class="muted" id="loginCodeHint" data-t="loginCodeHint">Введите код клиента с маркировки, сохранив дефисы.</p>
         <form id="loginForm">
           <label><span data-t="customerCode">Номер клиента</span><input name="code" required maxlength="32" autocomplete="username" spellcheck="false" aria-describedby="loginCodeHint"></label>
           <label><span data-t="password">Пароль</span><input name="password" type="password" required autocomplete="current-password"></label>
           <label class="check"><input id="showPassword" type="checkbox"><span data-t="showPassword">Показать пароль</span></label>
-          <button class="btn primary" data-t="signIn">Войти</button>
+          <div class="login-options"><label><input type="checkbox" id="rememberCode"><span data-t="rememberCode">Запомнить код</span></label><label><input type="checkbox" id="rememberPass"><span data-t="rememberPass">Запомнить пароль</span></label><label><input type="checkbox" id="autoEnter"><span data-t="autoEnter">Входить автоматически</span></label></div><button class="btn primary" data-t="signIn">Войти</button>
           <p class="feedback" id="loginMsg" role="status"></p>
         </form>
         <div class="auth-actions">
@@ -138,18 +138,19 @@
   </div>
 
   <dialog id="applyDialog"><section class="dialog-card"><button type="button" class="close" data-close data-label="close">×</button>
-    <h2 data-t="registerTitle">Заявка на регистрацию</h2><p class="muted" data-t="registerHelp">После проверки менеджер сообщит ваш номер клиента.</p>
+    <h2 data-t="registerTitle">Заявка на регистрацию</h2><p class="muted" data-t="registerHelp">После одобрения войдите со своим кодом и паролем.</p>
     <form id="applyForm">
       <label><span data-t="requestedCustomerCode">Код клиента (маркировка)</span><input name="customerCode" required minlength="2" maxlength="24" placeholder="LH110" spellcheck="false" aria-describedby="requestedCodeExample"></label>
       <small class="muted" id="requestedCodeExample" data-t="requestedCodeExample">Например, LH110.</small>
       <label><span data-t="contact">Телефон или мессенджер</span><input name="contact" required minlength="4" maxlength="120"></label>
-      <label><span data-t="goods">Описание товара</span><textarea name="business" maxlength="600"></textarea></label>
-      <div class="form-grid">
-        <label><span data-t="password">Пароль</span><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
-        <label><span data-t="repeatPassword">Повторите пароль</span><input name="confirmPassword" type="password" required minlength="8" autocomplete="new-password"></label>
-      </div>
-      <label><span data-t="recovery">Секретная фраза для восстановления</span><input name="recovery" type="password" required minlength="6" maxlength="120" autocomplete="off"></label>
-      <p class="muted hint" data-t="recoveryHint">Запомните фразу. Она понадобится, если вы забудете пароль.</p>
+      <label><span data-t="password">Пароль</span><input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="applyPasswordHelp"></label>
+      <small class="muted" id="applyPasswordHelp" data-t="passwordHelp">Не менее 8 символов, включая буквы и цифры.</small>
+      <label class="check"><input id="showApplyPassword" type="checkbox"><span data-t="showPassword">Показать пароль</span></label>
+      <details>
+        <summary data-t="optionalRecovery">Настроить восстановление пароля (необязательно)</summary>
+        <label><span data-t="recovery">Секретная фраза для восстановления</span><input name="recovery" type="password" minlength="6" maxlength="120" autocomplete="off"></label>
+        <p class="muted hint" data-t="recoveryHint">Запомните фразу. Она понадобится, если вы забудете пароль.</p>
+      </details>
       <button class="btn primary" data-t="submitApplication">Подать заявку</button><p id="applyMsg" class="feedback" role="status"></p>
     </form>
   </section></dialog>
@@ -211,6 +212,16 @@
   <dialog id="detailDialog" class="wide"><section class="dialog-card">
     <button type="button" class="close" data-close data-label="close">×</button><div id="detailBody"></div>
   </section></dialog>
+  <dialog id="sheetDialog" aria-labelledby="sheetHeading">
+    <header>
+      <div><h2 id="sheetHeading" data-t="shipmentQuote">Расчёт за весь груз</h2><p class="muted" id="sheetInfo"></p></div>
+      <button class="btn subtle" type="button" id="sheetZoom" aria-pressed="false" data-t="enlargeSheet" disabled>Увеличить</button>
+      <button class="btn primary" type="button" id="saveSheet" data-t="saveSheet" disabled>Сохранить</button>
+      <button type="button" class="close" data-close data-label="close">×</button>
+    </header>
+    <p class="feedback" id="sheetMsg" role="status"></p>
+    <div class="sheet-image" tabindex="0" hidden><img id="sheetImage" alt=""></div>
+  </dialog>
   <dialog id="confirmDialog"><section class="dialog-card">
     <h2 id="confirmTitle"></h2><p class="muted" id="confirmText"></p>
     <div class="dialog-actions"><button class="btn subtle" type="button" data-close data-t="back">Назад</button><button class="btn danger" id="confirmAction" type="button"></button></div>

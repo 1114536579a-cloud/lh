@@ -1,6 +1,6 @@
 {
   "name": "lh-client-desktop",
-  "version": "1.2.6",
+  "version": "1.2.8",
   "description": "LH Cargo client desktop",
   "main": "main.js",
   "private": true,
@@ -29,6 +29,7 @@
     ],
     "files": [
       "main.js",
+      "remember.cjs",
       "preload.js",
       "app.html",
       "app.css",
@@ -40,7 +41,9 @@
       "app.js",
       "fix.js",
       "telegram-status.js",
-      "icon.png"
+      "icon.png",
+      "center.js",
+      "center.css"
     ],
     "win": {
       "icon": "icon.png",

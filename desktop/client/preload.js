@@ -7,7 +7,10 @@ const call = (name, ...args) => ipcRenderer.invoke(name, ...args).catch(error =>
 });
 
 contextBridge.exposeInMainWorld('client', {
+  center: input=>call('center',input),
   reviewMode: () => call('app:review'),
+  setLanguage: language => call('app:language', language),
+  choice:()=>call('login:choice'),
   login: input => call('login', input),
   logout: () => call('logout'),
   me: () => call('me'),
@@ -23,6 +26,8 @@ contextBridge.exposeInMainWorld('client', {
   ship: input => call('shipment:create', input),
   searchShipments: input => call('shipment:search', input),
   shipmentDetail: id => call('shipment:detail', id),
+  previewQuoteSheet: id => call('shipment:quote-preview', id),
+  saveQuoteSheet: (id, sheetId) => call('shipment:quote-save', id, sheetId),
   shipmentStatement: id => call('shipment:statement', id),
   exportShipment: input => call('shipment:export', input),
   shipmentCases: input => call('cases:list', input),
