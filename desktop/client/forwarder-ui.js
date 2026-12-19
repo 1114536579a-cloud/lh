@@ -602,6 +602,7 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
     parcels,register,requests:requestList,tickets:ticketList,finance,bill:billForm,settings,logs};
   function render(){
     if(!enabled())return;
+    root.dataset.guideView=child()?'child':view;
     if(child()){root.innerHTML=simple();return}
     if(view==='settings')brandLogo=ctx.logo||'';
     const needsWork=['parcels','requests','tickets','finance','bill'].includes(view);

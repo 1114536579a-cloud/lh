@@ -271,3 +271,16 @@ form label.check { display: flex; gap: 7px; align-items: center; font-weight: 50
 #loginForm .login-options{display:flex;flex-wrap:wrap;gap:6px 15px;margin:8px 0 14px}
 #loginForm .login-options label{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;cursor:pointer;color:#365477}
 #loginForm .login-options input{appearance:auto;width:16px;height:16px;min-height:0;margin:0;padding:0;accent-color:#2359c9}
+#loginForm .login-device{margin:12px 0 16px;padding:12px 14px;border:1px solid #dce5f0;border-radius:12px;background:#f6f9fd}
+#loginForm .login-device .login-options{margin:0 0 8px;gap:8px 14px}
+#loginForm .login-device .login-options label{min-height:23px}
+#loginForm .login-device small{display:block;color:#546b84;font-size:13px;line-height:1.48}
+#loginForm .login-device button{margin-top:4px;padding:4px 0;font-size:13px}
+#deviceLogin{margin-top:16px;border-top:1px solid var(--line);padding-top:16px;overflow-wrap:anywhere}
+#deviceLogin p{margin:6px 0}
+#loginEnvironment{display:none}
+#loginEnvironment[data-t=reviewLogin]{display:block}
+#loginCodeHint{margin:8px 0 16px}
+#auth .auth-form-panel{padding-block:68px 34px}
+#auth .auth-form{width:min(100%,440px);min-width:0}
+#auth .auth-actions{flex-wrap:wrap}

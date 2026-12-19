@@ -17,6 +17,11 @@ const dataDir = () => {
     : path.join(app.getPath('appData'), 'LiHui Cargo');
 };
 const cacheFile = () => path.join(dataDir(), 'client-cache.json');
+// Credentials are per OS user and survive an installer replacing its own files.
+// Keep the parcel cache and the independent warehouse application untouched.
+const loginDir = !poolReview && process.platform==='win32'
+  ? path.join(app.getPath('appData'),'Cargo-1226','customer')
+  : dataDir();
 
 let win, verifiedUser;
 let clientLanguage = 'ru';
@@ -323,7 +328,9 @@ function handle(name, callback, authenticated = true) {
 }
 
 async function clearSessionCookie() {
-  await session.fromPartition(partition).cookies.remove(baseUrl, 'lh_session');
+  const jar=session.fromPartition(partition).cookies;
+  await jar.remove(baseUrl, 'lh_session');
+  await jar.flushStore?.();
 }
 
 async function packageDetail(id) {
@@ -392,17 +399,28 @@ async function addTrackingNumbers(input) {
 
 function bindHandlers() {
   handle('login:choice',()=>vault.state(),false);
+  handle('login:forget',async()=>{
+    if(loginPending)throw Error('LOGIN_BUSY');
+    vault.clear(false);
+    if(!verifiedUser)await clearSessionCookie();
+    return vault.state();
+  },false);
   handle('app:review', () => poolReview, false);
   handle('app:language', value => { clientLanguage = value === 'zh' ? 'zh' : 'ru'; }, false);
   handle('login', async input => {
+    if(loginPending)throw Error('LOGIN_BUSY');
+    loginPending=true;
     sessionChanged();
-    try{return await rememberedLogin(input)}catch(e){if(e.message==='CUSTOMER_REQUIRED')await clearSessionCookie();throw e}
+    try{return await rememberedLogin(input)}
+    catch(e){if(e.message==='CUSTOMER_REQUIRED')await clearSessionCookie();throw e}
+    finally{loginPending=false}
   }, false);
   handle('logout', async () => {
-    vault.clear();
     sessionChanged();
-    await clearSessionCookie();
-    return { ok: true };
+    let issue='';
+    try{vault.clear()}catch{issue='LOGIN_CLEAR'}
+    try{await clearSessionCookie()}catch{issue='LOGIN_CLEAR'}
+    return {ok:true,loginIssue:issue};
   }, false);
   handle('me', async () => verifyCustomer(await api('me')), false);
   handle('load', getSnapshot);
@@ -445,8 +463,19 @@ function bindHandlers() {
     if (poolReview) throw new ApiError(403);
     return shell.openExternal('https://t.me/cargo1226');
   });
-  handle('recover', async input => {const r=await api('recover-password',{method:'POST',body:input});if(vault.state().code===input.customerCode.trim().toUpperCase())vault.clear();return r}, false);
-  handle('password:change', async input => {const r=await api('change-password',{method:'POST',body:input}); vault.clear();return r});
+  handle('recover', async input => {
+    const r=await api('recover-password',{method:'POST',body:input});
+    try { if(vault.state().code===input.customerCode.trim().toUpperCase())vault.clear(); }
+    catch { return {...r,loginIssue:'LOGIN_CLEAR'}; }
+    return r;
+  }, false);
+  handle('password:change', async input => {
+    const r=await api('change-password',{method:'POST',body:input});
+    sessionChanged();
+    try { vault.clear(); await clearSessionCookie(); }
+    catch { return {...r,loginIssue:'LOGIN_CLEAR'}; }
+    return r;
+  });
   handle('recovery:save', input => api('recovery', { method: 'POST', body: input }));
   handle('packages:add', addTrackingNumbers);
   handle('packages:delete', id => api('packages/' + recordId(id), { method: 'DELETE' }));
@@ -505,18 +534,36 @@ function configureUpdates() {
 }
 
 app.setName('Cargo-1226');
-app.setPath('userData', path.join(dataDir(), 'runtime'));
+const runtime=path.join(loginDir,'runtime');
+fs.mkdirSync(runtime,{recursive:true,mode:0o700});
+app.setPath('userData',runtime);
+let loginPending=false;
 async function rememberedLogin(input){
- const code=String(input.customerCode||'').trim().toUpperCase();
- const credentials={customerCode:code,password:input.useSaved?vault.password(code):input.password};
- if(!credentials.password)throw Error('LOGIN_REQUIRED');
- try{
-  const response=await verifyCustomer(await api('login',{method:'POST',body:credentials}));
-  if(response.user.resetRequired)vault.clear();else vault.save(code,credentials.password,input.choice);
-  return response;
- }catch(error){if(input.useSaved&&error.status===401)vault.clear();throw error}
+  const code=String(input?.customerCode||'').trim().toUpperCase();
+  if(!/^[A-Z0-9-]{1,32}$/.test(code))throw Error('LOGIN_CODE');
+  const revision=sessionRevision;
+  const password=input.useSaved?vault.password(code,!!input.automatic):input.password;
+  if(!password||typeof password!=='string')throw Error('LOGIN_REQUIRED');
+  try{
+    const response=await api('login',{method:'POST',body:{customerCode:code,password}});
+    if(sessionRevision!==revision){await clearSessionCookie();throw Error('LOGIN_REQUIRED')}
+    if(String(response.user?.customerCode||'').toUpperCase()!==code)throw Error('CUSTOMER_REQUIRED');
+    verifyCustomer(response);
+    let loginIssue='';
+    try {
+      if(response.user.resetRequired||response.user.mustChangePassword)vault.clear(false);
+      else loginIssue=vault.save(code,password,input.choice)||'';
+    } catch { loginIssue='LOGIN_WRITE'; }
+    return {...response,loginIssue};
+  }catch(error){
+    if(input.useSaved&&error.status===401){
+      try{vault.clear()}catch{throw Error('LOGIN_CLEAR')}
+      throw Error('LOGIN_EXPIRED');
+    }
+    throw error;
+  }
 }
-const vault=require('./remember.cjs')(dataDir(),require('electron').safeStorage);
+const vault=require('./remember.cjs')(loginDir,require('electron').safeStorage,dataDir());
 app.whenReady().then(() => {
   bindHandlers();
   win = new BrowserWindow({

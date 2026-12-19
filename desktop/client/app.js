@@ -5,6 +5,26 @@ const copy = {
   forwarderHelp: ['Заявки, посылки и расчёты','开户审核、包裹与账单'],
   waitingAgent: ['Заявка передана экспедитору. Отслеживайте решение в разделе отправок.','已提交给货代审核，可在发货申请中查看进度。'],
   rememberCode:['Запомнить код','记住账号'],rememberPass:['Запомнить пароль','记住密码'],autoEnter:['Входить автоматически','自动登录'],
+  fullMark:['Полный код клиента','完整客户唛头'],
+  privateDevice:['Сохраняйте пароль и включайте автовход только на личном компьютере. При выходе из аккаунта сохранённый пароль удаляется.','只在自己的电脑上记住密码或开启自动登录。关闭程序会保留选择，退出登录会清除密码。'],
+  forgetLogin:['Забыть данные входа','清除登录信息'],
+  deviceLogin:['Вход на этом устройстве','本机登录'],
+  loginSaved:['Пароль защищён системой. Для входа нажмите «Войти».','密码已由系统加密保存，点击「登录」即可。'],
+  loginAuto:['При запуске вход выполняется автоматически. Чтобы сменить аккаунт, выйдите из него.','下次打开程序会自动登录。切换账户请先退出登录。'],
+  loginManual:['Код сохранён. Пароль нужно вводить при каждом входе.','已保存唛头，下次需要输入密码。'],
+  loginNone:['Данные для входа не сохранены.','本机未保存登录信息。'],
+  loginStored:['Пароль сохранён системой. Автовход выключен.','已加密保存密码，自动登录已关闭。'],
+  loginCleared:['Данные входа удалены с этого устройства.','已清除本机登录信息。'],
+  loginUnavailable:['Защищённое хранилище системы недоступно. Пароль не сохранён. Введите его вручную.','系统加密存储暂不可用，无法保存密码。请手动输入。'],
+  loginRestore:['Не удалось открыть сохранённый пароль. Введите его заново и выберите, сохранять ли его.','无法解锁原先保存的密码。请重新输入并选择是否记住密码。'],
+  loginRead:['Не удалось прочитать настройки входа. Введите полный код и пароль.','无法读取登录配置。请手动输入完整唛头和密码。'],
+  loginWrite:['Не удалось сохранить настройки входа. Проверьте права записи и свободное место.','登录设置未保存，请检查磁盘空间和写入权限。'],
+  loginClear:['Не удалось полностью удалить данные входа. Повторите очистку на этом устройстве.','未能完全清除登录信息，请在本机再次点击「清除登录信息」。'],
+  loginExpired:['Сохранённый пароль не подошёл. Введите актуальный пароль.','已保存的密码无法登录，请手动输入当前密码。'],
+  loginRequired:['Введите пароль для этого кода.','请输入该唛头的密码。'],
+  loginOffline:['Нет связи с сервером. Пароль сохранён. После подключения нажмите «Войти».','连接失败，已保存的密码仍保留。网络恢复后点击「登录」重试。'],
+  loginBusy:['Вход уже выполняется.','正在登录，请稍候。'],
+  loginSwitch:['Вы вышли из аккаунта. Введите другой код или войдите снова.','已退出，可输入另一个完整唛头切换客户。'],
   authTitle: ['Доставка из Китая под контролем', '中国发货，全程可查'],
   authIntro: ['Добавьте трек-номера, выберите посылки на складе и оформите отправку.', '添加快递单号，跟踪到仓状态，选择货件合并发货。'],
   authArrival: ['Приёмка и фотографии', '签收记录与照片'],
@@ -84,7 +104,7 @@ const copy = {
   phoneInvalid: ['Введите + и номер с кодом страны, например +7 999 123-45-67.', '请以 + 和国家区号开头，例如 +86 138 0000 0000。'],
   phonePlaceholder: ['+7 999 123-45-67', '+86 138 0000 0000'],
   phoneRecover: ['Забыли фразу? Свяжитесь со складом', '忘了预留短语？联系仓库'],
-  phoneRecoverHelp: ['Введите код клиента и секретную фразу, указанную при регистрации.', '请输入客户代码和注册时设置的预留短语。'],
+  phoneRecoverHelp: ['Введите полный код, например LH999-SA0001, и секретную фразу, указанную при регистрации.', '请填写完整唛头（如 LH999-SA0001）和注册时设置的预留短语。'],
   phoneOpened: ['Сообщите сотруднику свой код клиента. Не отправляйте пароль или секретную фразу.', '请向仓库提供唛头，不要发送原密码或短语。'],
   openError: ['Не удалось открыть ссылку. Попробуйте ещё раз.', '链接打开失败，请重试。'],
   tickets: ['Счета', '货号账单'],
@@ -111,7 +131,7 @@ const copy = {
   currentPassword: ['Текущий пароль', '当前密码'],
   newPassword: ['Новый пароль', '新密码'],
   passwordMismatch: ['Пароли не совпадают.', '两次输入的密码不一致。'],
-  passwordChanged: ['Пароль изменён.', '密码已修改。'],
+  passwordChanged: ['Пароль изменён. Войдите с новым паролем.','密码已修改，请使用新密码重新登录。'],
   recoverySaved: ['Секретная фраза сохранена.', '已保存验证短语。'],
   save: ['Сохранить', '保存'],
   addHelp: ['До 100 номеров за раз. Разделяйте их переносом строки, пробелом или запятой.', '每次最多 100 个单号，可用换行、空格或逗号分隔。'],
@@ -247,8 +267,8 @@ const copy = {
   offline: ['Сохранённые данные · только просмотр', '离线缓存 · 仅可查看'],
   syncFailed: ['Синхронизация не удалась.', '同步失败。'],
   loginError: ['Неверный номер клиента или пароль.', '客户编号或密码错误。'],
-  loginCodeHint: ['Введите код клиента с маркировки, сохранив дефисы.', '请输入唛头上的客户代码，保留横线。'],
-  loginCodeInvalid: ['Вставьте только номер клиента: латинские буквы, цифры и дефис (-).', '请只输入登录账号，使用英文字母、数字和半角横线（-）。'],
+  loginCodeHint: ['Введите полный код с маркировки, например LH999 или LH999-SA0001. Сохраните дефисы и нули.','请使用完整唛头登录，例如 LH999 或 LH999-SA0001。保留横线和数字前面的零。'],
+  loginCodeInvalid: ['Введите полный код, например LH999-SA0001. Допустимы латинские буквы, цифры и дефис (-).', '请输入完整唛头，如 LH999-SA0001，仅限英文字母、数字和半角横线。'],
   liveLogin: ['Кабинет Cargo-1226', 'Cargo-1226 客户中心'],
   reviewLogin: ['Войдите с тестовым аккаунтом.', '请使用本地验收账号登录。'],
   loginLimited: ['Слишком много попыток входа. Проверьте номер клиента и пароль, затем повторите попытку.', '登录尝试过多。请先核对客户编号和密码，再重试。'],
@@ -278,6 +298,9 @@ const copy = {
 };
 
 const serverErrors = new Map([
+  ['LOGIN_CODE','loginCodeInvalid'],['LOGIN_RESTORE','loginRestore'],['LOGIN_EXPIRED','loginExpired'],
+  ['LOGIN_REQUIRED','loginRequired'],['LOGIN_READ','loginRead'],['LOGIN_WRITE','loginWrite'],
+  ['LOGIN_CLEAR','loginClear'],['LOGIN_UNAVAILABLE','loginUnavailable'],['LOGIN_BUSY','loginBusy'],
   ['Слишком много попыток восстановления. Попробуйте позже.', 'retryRecovery'],
   ['Выберите другую секретную фразу.', 'invalidPhrase'],
   ['Укажите секретную фразу для восстановления.', 'recoveryShort'],
@@ -719,6 +742,11 @@ function showAuth() {
   for (const dialog of $$('dialog[open]')) dialog.close();
   $('#loginForm').reset();
   $('#loginForm').elements.password.type = 'password';
+  forgetField();
+  $('#deviceLogin').hidden=true;
+  $('#deviceLoginInfo').textContent='';
+  devicePrefs=null;
+  for(const field of $$('dialog input[type=password]'))field.value='';
 }
 
 function enter(user) {
@@ -791,6 +819,7 @@ async function refresh({ announce = false, skipForwarder=false } = {}) {
     const key = errorKey(error);
     if (key === 'reconnect' || key === 'accountError' || key === 'noPermission') {
       showAuth();
+      if(window.client.choice)await readLoginChoice(window.client).catch(()=>{});
       feedback('#loginMsg', t(key));
       return;
     }
@@ -1149,36 +1178,83 @@ function renderAddCounter() {
 
 const exactLoginCode = value => /^[A-Za-z0-9-]{1,32}$/.test(value) ? value.toUpperCase() : '';
 const loginBox=document.querySelector('#loginForm');
-let remembered='';
+let remembered='', automatic=false, devicePrefs=null;
+function displayDevice(prefs){
+  devicePrefs=prefs;
+  $('#deviceLogin').hidden=!prefs;
+  if(!prefs)return;
+  const key=prefs.issue?serverErrors.get(prefs.issue)||'loginRead':prefs.auto?'loginAuto':prefs.saved?'loginStored':prefs.code?'loginManual':'loginNone';
+  $('#deviceLoginInfo').textContent=t(key);
+  $('#forgetDeviceLogin').hidden=!prefs.hasRecord;
+}
+function summaryIssue(issue){
+  return t(serverErrors.get(issue)||'loginRead');
+}
 function loginOptions(){
  const code=loginBox.elements.code.value.trim().toUpperCase();
- return {useSaved:!!remembered&&code===remembered&&!loginBox.elements.password.value,choice:{code:$('#rememberCode').checked,save:$('#rememberPass').checked,auto:$('#autoEnter').checked}};
+ return {automatic,useSaved:!!remembered&&code===remembered&&!loginBox.elements.password.value,choice:{code:$('#rememberCode').checked,save:$('#rememberPass').checked,auto:$('#autoEnter').checked}};
 }
 function forgetField(){
  remembered='';
  loginBox.elements.password.placeholder='';
  loginBox.elements.password.required=true;
+ $('#showPassword').disabled=false;
 }
-loginBox.elements.code.addEventListener('input',forgetField);
-loginBox.elements.password.addEventListener('input',forgetField);
+function changeLoginCode(){
+  if(remembered&&loginBox.elements.code.value.trim().toUpperCase()===remembered)return;
+  if(remembered){
+    $('#rememberPass').checked=$('#autoEnter').checked=false;
+    feedback('#loginMsg','','info');
+  }
+  forgetField();
+}
+loginBox.elements.code.addEventListener('input',changeLoginCode);
+loginBox.elements.password.addEventListener('input',()=>{
+  if(remembered)feedback('#loginMsg','','info');
+  forgetField();
+});
 $('#autoEnter').onchange=()=>{if($('#autoEnter').checked)$('#rememberCode').checked=$('#rememberPass').checked=true};
 $('#rememberPass').onchange=()=>{if($('#rememberPass').checked)$('#rememberCode').checked=true;else $('#autoEnter').checked=false};
 $('#rememberCode').onchange=()=>{if(!$('#rememberCode').checked)$('#rememberPass').checked=$('#autoEnter').checked=false};
 async function readLoginChoice(service){
  const prefs=await service.choice();
+ forgetField();
  $('#rememberPass').disabled=$('#autoEnter').disabled=!prefs.available;
  $('#rememberCode').checked=!!prefs.code;
- $('#rememberPass').checked=prefs.saved;
- $('#autoEnter').checked=prefs.auto;
- if(prefs.code)loginBox.elements.code.value=prefs.code;
- if(prefs.saved){
+ $('#rememberPass').checked=!!(prefs.saved&&prefs.available);
+ $('#autoEnter').checked=!!(prefs.auto&&prefs.saved&&prefs.available);
+ $('#forgetLogin').hidden=!(prefs.hasRecord||prefs.code);
+ loginBox.elements.code.value=prefs.code||'';
+ loginBox.elements.password.value='';
+ if(prefs.saved&&prefs.available&&prefs.code){
    remembered=prefs.code;
-   loginBox.elements.password.value='';
    loginBox.elements.password.required=false;
    loginBox.elements.password.placeholder='••••••••';
+   $('#showPassword').disabled=true;
  }
- return prefs.auto;
+ if(prefs.issue)feedback('#loginMsg',summaryIssue(prefs.issue));
+ else feedback('#loginMsg',remembered?t('loginSaved'):'','info');
+ return !!(remembered&&prefs.auto&&!prefs.issue);
 }
+async function clearRemembered(ev){
+  const btn=ev.currentTarget;
+  const inAccount=!!state.user;
+  btn.disabled=true;
+  try{
+    const prefs=await window.client.forget();
+    if(inAccount){displayDevice(prefs);feedback('#globalMsg',t('loginCleared'),'success')}
+    else{
+      loginBox.reset();
+      loginBox.elements.password.type='password';
+      await readLoginChoice(window.client);
+      feedback('#loginMsg',t('loginCleared'),'success');
+      loginBox.elements.code.focus();
+    }
+  }catch{feedback(inAccount?'#globalMsg':'#loginMsg',t('loginClear'))}
+  finally{btn.disabled=false}
+}
+$('#forgetLogin').onclick=clearRemembered;
+$('#forgetDeviceLogin').onclick=clearRemembered;
 const loginField = $('#loginForm').elements.code;
 loginField.addEventListener('paste', event => {
   const raw = event.clipboardData?.getData('text/plain');
@@ -1190,15 +1266,21 @@ loginField.addEventListener('paste', event => {
     return;
   }
   loginField.value = code;
+  changeLoginCode();
   feedback('#loginMsg', '');
 });
 
 handleForm('loginForm', 'loginMsg', async (values, form) => {
   const code = exactLoginCode(values.code.trim());
   if (!code) return feedback('#loginMsg', t('loginCodeInvalid'));
+  const options=loginOptions();
   let response;
+  if(options.automatic)feedback('#loginMsg',t('autoLogin'),'info');
+  const controls=$$('#loginForm input,#forgetLogin,.auth-actions button[data-dialog]');
+  const disabled=controls.map(node=>node.disabled);
+  controls.forEach(node=>node.disabled=true);
   try {
-    response = await window.client.login({ customerCode: code, password: values.password, ...loginOptions() });
+    response = await window.client.login({ customerCode: code, password: values.password, ...options });
   } catch (error) {
     const message = String(error?.message || '');
     if (message.startsWith('LHHTTP:429:')) {
@@ -1207,12 +1289,30 @@ handleForm('loginForm', 'loginMsg', async (values, form) => {
         ? t('loginRetryIn').replace('{seconds}', seconds)
         : t('loginLimited'));
     }
+    if(options.useSaved){
+      if(/^LHHTTP:(0|5\d\d):/.test(message))return feedback('#loginMsg',t('loginOffline'));
+      if(['LOGIN_EXPIRED','LOGIN_RESTORE','LOGIN_CLEAR','LOGIN_REQUIRED','CUSTOMER_REQUIRED'].includes(message)){
+        forgetField();
+        disabled[controls.indexOf($('#showPassword'))]=false;
+        $('#rememberPass').checked=$('#autoEnter').checked=false;
+      }
+      if(message==='LOGIN_EXPIRED')$('#forgetLogin').hidden=false;
+    }
     throw error;
+  } finally{
+    controls.forEach((node,i)=>node.disabled=disabled[i]);
   }
   form.reset();
   form.elements.password.type = 'password';
+  forgetField();
   enter(response.user);
+  if(window.client.choice&&!response.user.resetRequired){
+    const prefs=await window.client.choice().catch(()=>({issue:'LOGIN_READ'}));
+    if(state.user?.id!==response.user.id)return;
+    displayDevice(prefs);
+  }
   await refresh();
+  if(response.loginIssue&&state.user?.id===response.user.id)feedback('#globalMsg',summaryIssue(response.loginIssue));
 });
 handleForm('applyForm', 'applyMsg', async (values, form) => {
   const code = values.customerCode.trim().toUpperCase();
@@ -1232,7 +1332,7 @@ handleForm('applyForm', 'applyMsg', async (values, form) => {
   });
   form.reset();
   form.elements.password.type = 'password';
-  forgetField(); $('#loginForm').elements.code.value = code;
+  forgetField();loginBox.reset();loginBox.elements.code.value=code;loginBox.elements.password.type='password';
   feedback('#applyMsg', t('applyDone'), 'success');
 });
 $('#phoneRecover').onclick = async event => {
@@ -1240,7 +1340,6 @@ $('#phoneRecover').onclick = async event => {
   button.disabled = true;
   try {
     await window.client.recoverByPhone(lang);
-    forgetField();
     feedback('#phoneMsg', t('phoneOpened'), 'info');
   } catch {
     feedback('#phoneMsg', t('openError'));
@@ -1248,19 +1347,22 @@ $('#phoneRecover').onclick = async event => {
 };
 handleForm('recoverForm', 'recoverMsg', async (values, form) => {
   if (!passwordsMatch(values)) return feedback('#recoverMsg', t('passwordMismatch'));
-  await window.client.recover({ customerCode: values.code.trim(), recoveryAnswer: values.recovery.trim(), newPassword: values.password });
-  forgetField(); $('#loginForm').elements.code.value = values.code.trim().toUpperCase();loginBox.elements.password.value='';
+  const code=exactLoginCode(values.code.trim());
+  if(!code)return feedback('#recoverMsg',t('loginCodeInvalid'));
+  const result=await window.client.recover({ customerCode:code, recoveryAnswer: values.recovery.trim(), newPassword: values.password });
+  forgetField();loginBox.reset();loginBox.elements.code.value=code;loginBox.elements.password.type='password';
   form.reset();
   $('#recoverDialog').close();
-  feedback('#loginMsg', t('passwordChanged'), 'success');
+  feedback('#loginMsg', t('passwordChanged')+(result?.loginIssue?' '+summaryIssue(result.loginIssue):''),result?.loginIssue?'error':'success');
 });
 handleForm('changeForm', 'changeMsg', async (values, form) => {
   if (!passwordsMatch(values)) return feedback('#changeMsg', t('passwordMismatch'));
-  await window.client.changePassword({ currentPassword: values.currentPassword, newPassword: values.password, recoveryAnswer: values.recovery?.trim() });
+  const result=await window.client.changePassword({ currentPassword: values.currentPassword, newPassword: values.password, recoveryAnswer: values.recovery?.trim() });
   form.reset();
   state.user=null;$('#changeDialog').close();
-  await window.client.logout(); showAuth(); forgetField();
-  feedback('#loginMsg', t('passwordChanged'), 'success');
+  showAuth();
+  if(window.client.choice)await readLoginChoice(window.client).catch(()=>{});
+  feedback('#loginMsg', t('passwordChanged')+(result?.loginIssue?' '+summaryIssue(result.loginIssue):''),result?.loginIssue?'error':'success');
 });
 handleForm('setRecoveryForm', 'setRecoveryMsg', async (values, form) => {
   await window.client.setRecovery({ currentPassword: values.currentPassword, recoveryAnswer: values.recovery.trim() });
@@ -1329,6 +1431,8 @@ document.addEventListener('click', event => {
     localStorage.setItem('lang', lang);
     for (const message of $$('.feedback')) feedback('#' + message.id, '');
     translateStatic();
+    displayDevice(devicePrefs);
+    if(remembered)feedback('#loginMsg',t('loginSaved'),'info');
     window.cargoForwarder?.localize();
     window.customerCenter?.refresh();
     renderAddCounter();
@@ -1487,11 +1591,14 @@ $('#logout').onclick = async event => {
   const button = event.currentTarget;
   button.disabled = true;
   try {
-    await window.client.logout();
-    showAuth();forgetField();if(window.client.choice)await readLoginChoice(window.client);
-    feedback('#loginMsg', '', 'info');
+    const result=await window.client.logout();
+    showAuth();
+    if(window.client.choice)await readLoginChoice(window.client);
+    feedback('#loginMsg',result?.loginIssue?summaryIssue(result.loginIssue):t('loginSwitch'),result?.loginIssue?'error':'info');
   } catch (error) {
-    feedback('#globalMsg', t(errorKey(error)));
+    showAuth();
+    $('#forgetLogin').hidden=false;
+    feedback('#loginMsg',t('loginClear'));
   } finally {
     button.disabled = false;
   }
@@ -1545,9 +1652,9 @@ feedback('#loginMsg', t('autoLogin'), 'info');
   try {
     if(window.client.choice){
       if(await readLoginChoice(window.client)){
-        signIn.disabled=false;
-        loginBox.requestSubmit();
-      }else feedback('#loginMsg','','info');
+        automatic=true;
+        try{signIn.disabled=false;loginBox.requestSubmit()}finally{automatic=false}
+      }
       return;
     }
     const response = await window.client.me();

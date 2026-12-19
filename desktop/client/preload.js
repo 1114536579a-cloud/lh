@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('client', {
   reviewMode: () => call('app:review'),
   setLanguage: language => call('app:language', language),
   choice:()=>call('login:choice'),
+  forget:()=>call('login:forget'),
   login: input => call('login', input),
   logout: () => call('logout'),
   me: () => call('me'),

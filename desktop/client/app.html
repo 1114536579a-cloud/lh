@@ -9,7 +9,7 @@
   <script defer src="forwarder-qr.js"></script>
   <script defer src="forwarder-ui.js"></script>
   <script defer src="app.js"></script>
-<link rel="stylesheet" href="center.css"><link rel="stylesheet" href="forwarder-ui.css"><script defer src="center.js"></script></head>
+<link rel="stylesheet" href="center.css"><link rel="stylesheet" href="forwarder-ui.css"><script defer src="center.js"></script><link rel="stylesheet" href="guide.css"><script defer src="guide.js"></script></head>
 <body>
   <svg aria-hidden="true" width="0" height="0" class="symbols"><defs><symbol id="stat-total" viewBox="0 0 24 24"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5V13"/></svg></symbol><symbol id="stat-pending" viewBox="0 0 24 24"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 6v6l4 2"/></svg></symbol><symbol id="stat-warehouse" viewBox="0 0 24 24"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 21V8l10-5 10 5v13H2Zm5 0V11h10v10M7 15h10"/></svg></symbol><symbol id="stat-dispatched" viewBox="0 0 24 24"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17H2V5h12v12H8M14 9h4l4 5v3h-2m-6 0h2M8 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm12 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z"/></svg></symbol><symbol id="stat-exceptions" viewBox="0 0 24 24"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 7v6m0 4v.2"/></svg></symbol></defs></svg>
   <section class="auth" id="auth">
@@ -32,12 +32,17 @@
         <h2 data-t="login">Вход</h2>
         <p class="review-banner" data-review data-t="reviewMode" hidden>Демо · тестовые данные</p>
         <p class="muted" id="loginEnvironment" data-t="liveLogin">Сервис Cargo-1226</p>
-        <p class="muted" id="loginCodeHint" data-t="loginCodeHint">Введите код клиента с маркировки, сохранив дефисы.</p>
+        <p class="muted" id="loginCodeHint" data-t="loginCodeHint">Введите полный код с маркировки, например LH999 или LH999-SA0001.</p>
         <form id="loginForm">
-          <label><span data-t="customerCode">Номер клиента</span><input name="code" required maxlength="32" autocomplete="username" spellcheck="false" aria-describedby="loginCodeHint"></label>
-          <label><span data-t="password">Пароль</span><input name="password" type="password" required autocomplete="current-password"></label>
+          <label><span data-t="fullMark">Полный код клиента</span><input name="code" required maxlength="32" autocomplete="username" spellcheck="false" aria-describedby="loginCodeHint" placeholder="LH999-SA0001" dir="ltr"></label>
+          <label><span data-t="password">Пароль</span><input name="password" type="password" required autocomplete="current-password" maxlength="1024"></label>
           <label class="check"><input id="showPassword" type="checkbox"><span data-t="showPassword">Показать пароль</span></label>
-          <div class="login-options"><label><input type="checkbox" id="rememberCode"><span data-t="rememberCode">Запомнить код</span></label><label><input type="checkbox" id="rememberPass"><span data-t="rememberPass">Запомнить пароль</span></label><label><input type="checkbox" id="autoEnter"><span data-t="autoEnter">Входить автоматически</span></label></div><button class="btn primary" data-t="signIn">Войти</button>
+          <div class="login-device">
+            <div class="login-options"><label><input type="checkbox" id="rememberCode"><span data-t="rememberCode">Запомнить код</span></label><label><input type="checkbox" id="rememberPass"><span data-t="rememberPass">Запомнить пароль</span></label><label><input type="checkbox" id="autoEnter"><span data-t="autoEnter">Входить автоматически</span></label></div>
+            <small data-t="privateDevice"></small>
+            <button type="button" class="text-button" id="forgetLogin" data-t="forgetLogin" hidden></button>
+          </div>
+          <button class="btn primary" type="submit" data-t="signIn">Войти</button>
           <p class="feedback" id="loginMsg" role="status"></p>
         </form>
         <div class="auth-actions">
@@ -150,6 +155,11 @@
             <div class="panel-title"><h2 data-t="security">Безопасность</h2></div>
             <p id="recoveryState" class="muted"></p>
             <div class="settings-actions"><button class="btn subtle" data-dialog="changeDialog" data-write data-t="changePassword">Изменить пароль</button><button class="btn subtle" data-dialog="setRecoveryDialog" data-write data-t="setRecovery">Настроить восстановление</button></div>
+            <section id="deviceLogin" hidden>
+              <h3 data-t="deviceLogin"></h3>
+              <p id="deviceLoginInfo" class="muted" role="status"></p>
+              <button type="button" class="text-button" id="forgetDeviceLogin" data-t="forgetLogin" hidden></button>
+            </section>
           </article>
         </section>
       </section>
@@ -176,7 +186,7 @@
     <h2 data-t="recoverTitle">Восстановление пароля</h2>
     <p class="muted" data-t="phoneRecoverHelp"></p>
     <form id="recoverForm">
-      <label><span data-t="customerCode">Номер клиента</span><input name="code" required maxlength="32" autocomplete="username"></label>
+      <label><span data-t="fullMark">Полный код клиента</span><input name="code" required maxlength="32" placeholder="LH999-SA0001" spellcheck="false" autocomplete="username"></label>
       <label><span data-t="recovery">Секретная фраза для восстановления</span><input name="recovery" type="password" required minlength="6" maxlength="160" autocomplete="off"></label>
       <label><span data-t="newPassword">Новый пароль</span><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
       <label><span data-t="repeatPassword">Повторите пароль</span><input name="confirmPassword" type="password" required minlength="8" autocomplete="new-password"></label>
