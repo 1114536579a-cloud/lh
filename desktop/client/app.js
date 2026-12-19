@@ -1027,6 +1027,41 @@ function logDescription(note) {
   return note;
 }
 
+// Only render counts on the authorized image they describe. Do not add figures
+// across photos: a second angle of the same item is not a second delivery.
+function photoCounts(counts, zh, escapeText) {
+  if (!counts || counts.visible === false || !Array.isArray(counts.items)) return '';
+  const text = (ru,cn) => zh ? cn : ru;
+  const units = new Map([
+    ['件','шт.'], ['个','шт.'], ['双','пар'], ['套','компл.'],
+    ['箱','кор.'], ['包','упак.'], ['条','шт.']
+  ]);
+  const field = x => typeof x === 'string' ? x.trim() : '';
+  const totals = new Map();
+  const amount = (qty,unit) => {
+    const n=qty % 100, d=qty % 10;
+    const pair=n>=11 && n<=14?'пар':d===1?'пара':d>=2 && d<=4?'пары':'пар';
+    return String(qty) + (zh ? ' ' + unit : ' ' + (unit==='双'?pair:units.get(unit)));
+  };
+  const rows = counts.items.filter(x => x && units.has(x.unit) && Number.isSafeInteger(x.qty) && x.qty>0 && x.qty<=999999)
+    .map(row => {
+      const {qty,unit}=row;
+      totals.set(unit,(totals.get(unit)||0)+qty);
+      const name=field(row.name), color=field(row.color), size=field(row.size);
+      const title=[name,color].filter(Boolean).map(escapeText).join(' · ');
+      const badge=size?'<span class="pc-size">'+text('Размер ','尺码 ')+escapeText(size)+'</span>':'';
+      return '<div class="pc-item"><div>'+(title||(!size?text('Количество','数量'):''))+badge+'</div><b>'+amount(qty,unit)+'</b></div>';
+    });
+  const note=field(counts.note);
+  if (!rows.length && !note) return '';
+  const sum=Array.from(totals,([unit,n])=>'<b>'+amount(n,unit)+'</b>').join('');
+  const more=rows.length>4?'<details><summary>'+text('Ещё позиций','更多明细')+' ('+(rows.length-4)+')</summary>'+rows.slice(4).join('')+'</details>':'';
+  return '<div class="pc-card"><div class="pc-title">'+text('Проверка на складе','验货明细')+'</div>'
+    + rows.slice(0,4).join('') + more
+    + (rows.length>1?'<div class="pc-total"><span>'+text('Итого','合计')+'</span>'+sum+'</div>':'')
+    + (note?'<div class="pc-note"><b>'+text('Примечание','备注')+'</b> '+escapeText(note)+'</div>':'')+'</div>';
+}
+
 function retentionText(photo) {
   if (photo.protection === 'not_dispatched') return t('photoWaiting');
   if (photo.locked || photo.protected || ['exception','case','locked','incomplete'].includes(photo.protection)) return t('photoProtected');
@@ -1065,6 +1100,7 @@ function renderPackageDetail(result) {
     .map(photo => '<figure><img loading="lazy" src="' + e(photo.data) + '" alt="' + photoLabel(photo)
       + '"><figcaption>' + photoLabel(photo) + ' · ' + date(photo.created_at)
       + '<span class="photo-lifetime">' + e(retentionText(photo)) + '</span></figcaption>'
+      + photoCounts(photo.counts,lang==='zh',e)
       + (Number.isSafeInteger(+photo.id) && +photo.id > 0 ? '<button class="btn subtle" type="button" data-download-photo="' + Number(photo.id)
         + '">' + t('photoDownload') + '</button><span class="photo-download-status" role="status"></span>' : '') + '</figure>');
   const history = timeline.map(event => '<li><b>' + t(event.status === 'arrived' ? 'arrivedStatus' : event.status)

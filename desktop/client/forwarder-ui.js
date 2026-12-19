@@ -749,7 +749,7 @@ function simple(){
       (list.map(p=>line(p.tracking_number,[
           p.received_at?t('Принято ','入库 ')+fmtDate(p.received_at):'',
           p.dispatched_at?t('Отправлено ','出库 ')+fmtDate(p.dispatched_at):''
-        ].filter(Boolean).join(' · ')||t('Ожидает приёмки','等待仓库签收'),status(p.status)+(window.parcelCheck?.badge(p)||'')+(p.inspection_requested&&!work.offline?button('qcDetail',t('Проверка и фото','验货照片'),p.id):'')+
+        ].filter(Boolean).join(' · ')||t('Ожидает приёмки','等待仓库签收'),status(p.status)+(window.parcelCheck?.badge(p)||'')+((p.inspection_requested||Number(p.photo_count)>0)&&!work.offline?button('qcDetail',p.inspection_requested?t('Проверка и фото','验货照片'):t('Фото посылки','货件照片'),p.id):'')+
         (!work.offline&&!p.received_at&&['submitted','in_transit'].includes(p.status)?button('deleteNumber',t('Удалить','删除单号'),p.id,'fw-danger'):''))).join('')||
           empty(filter||clientFilter?t('Совпадений нет.','没有匹配的单号。'):t('Добавьте трек-номер выше, чтобы следить за посылкой.','在上方填写单号，随后可在此查看状态。')))+
       pageControls():
@@ -904,7 +904,7 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
     }
     if(child()){
       const p=packages().find(x=>+x.id===+id);
-      if(key==='qcDetail'&&p?.inspection_requested&&!work.offline)return host.detail(+id);
+      if(key==='qcDetail'&&(p?.inspection_requested||Number(p?.photo_count)>0)&&!work.offline)return host.detail(+id);
       if(key==='deleteNumber'&&p&&!p.received_at&&!work.offline)return confirmAction(t('Удалить номер ','确定删除单号 ')+p.tracking_number+'?',
         ()=>post('childDelete',{id:+id},'simple',t('Номер удалён.','单号已删除。')));
       return;
