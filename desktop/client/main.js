@@ -118,9 +118,12 @@ async function secureLoad() {
     if (sessionRevision !== revision || account.user?.id !== owner.id || account.user.role !== 'customer') {
       throw new ApiError(401);
     }
-    const results = await Promise.allSettled(account.user.isChild
-      ? [api('dashboard'), api('packages'), {shipments:[],total:0}, unavailable]
-      : [api('dashboard'), api('packages'), api('shipments'), workflowCapabilities()]);
+    const [results, notices] = await Promise.all([
+      Promise.allSettled(account.user.isChild
+        ? [api('dashboard'), api('packages'), {shipments:[],total:0}, unavailable]
+        : [api('dashboard'), api('packages'), api('shipments'), workflowCapabilities()]),
+      api('notifications').catch(() => null)
+    ]);
     const failures = results.filter(result => result.status === 'rejected').map(result => result.reason);
     const identityError = failures.find(error => error?.status === 401 || error?.status === 403);
     if (identityError) throw identityError;
@@ -133,7 +136,11 @@ async function secureLoad() {
     const value = { dashboard, packages, shipments, workflow, account, changes, offline: false, syncedAt: new Date().toISOString() };
     verifiedUser = account.user;
     saveCache(value);
-    return value;
+    // Do not persist photo reminders or image bytes in the offline snapshot.
+    const photoAlerts = Array.isArray(notices?.notifications) ? notices.notifications.filter(row =>
+      row?.event_type === 'photo_expiring' && Number.isSafeInteger(+row.package_id) && +row.package_id > 0
+    ) : [];
+    return { ...value, photoAlerts };
   } catch (error) {
     if (sessionRevision !== revision) throw new ApiError(401);
     if (error?.status === 401 || error?.status === 403) {
@@ -349,19 +356,52 @@ async function clearSessionCookie() {
   await jar.flushStore?.();
 }
 
+const parcelPhotoExtensions = { 'image/jpeg':'jpg', 'image/png':'png', 'image/webp':'webp', 'image/avif':'avif', 'image/gif':'gif', 'image/bmp':'bmp' };
+async function parcelPhoto(id, revision) {
+  if (revision !== sessionRevision) throw new ApiError(401);
+  const url = baseUrl + '/api/photos/' + recordId(id);
+  const response = await session.fromPartition(partition).fetch(url, {
+    credentials:'include', cache:'no-store', redirect:'error', signal:AbortSignal.timeout(30_000)
+  });
+  if (!response.ok) throw new ApiError(response.status);
+  const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  const limit = 15 * 1024 * 1024;
+  if (!Object.hasOwn(parcelPhotoExtensions,type) || Number(response.headers.get('content-length')) > limit) throw new ApiError(502);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > limit) throw new ApiError(502);
+  if (revision !== sessionRevision) throw new ApiError(401);
+  return {type, bytes};
+}
+async function saveParcelPhoto(input) {
+  const id = recordId(input), revision = sessionRevision;
+  const {type, bytes} = await parcelPhoto(id, revision);
+  const ext = parcelPhotoExtensions[type];
+  const chosen = await dialog.showSaveDialog(win, {
+    defaultPath:'Cargo-1226-photo-' + id + '.' + ext,
+    filters:[{name:ext.toUpperCase(), extensions:[ext]}]
+  });
+  if (chosen.canceled || !chosen.filePath) return { saved:false };
+  if (revision !== sessionRevision) throw new ApiError(401);
+  const suffix = '.' + ext;
+  const filePath = chosen.filePath.toLowerCase().endsWith(suffix) ? chosen.filePath : chosen.filePath + suffix;
+  // Ask before replacement via the system dialog. Never silently replace an appended path.
+  await fs.promises.writeFile(filePath, bytes, { flag: filePath === chosen.filePath ? 'w' : 'wx' });
+  return { saved:true };
+}
+
 async function packageDetail(id) {
+  const revision = sessionRevision;
   const root = 'packages/' + recordId(id);
   const [detail, gallery, quote] = await Promise.all([api(root), api(root + '/photos'), api(root + '/quote')]);
-  await Promise.allSettled((gallery.photos || []).map(async photo => {
-    if (!/^\/api\/photos\/\d+$/.test(photo.url)) return;
-    const response = await session.fromPartition(partition).fetch(baseUrl + photo.url, {
-      credentials: 'include', signal: AbortSignal.timeout(12_000)
-    });
-    const mime = response.headers.get('content-type')?.split(';')[0];
-    if (!response.ok || !/^image\/(?:jpeg|png|gif|webp|avif|bmp)$/.test(mime || '')) return;
-    const bytes = Buffer.from(await response.arrayBuffer());
-    photo.data = 'data:' + mime + ';base64,' + bytes.toString('base64');
-  }));
+  const photos = gallery.photos || [];
+  for (let i=0; i<photos.length; i+=3) {
+    await Promise.allSettled(photos.slice(i,i+3).map(async photo => {
+      if (photo.url !== '/api/photos/' + recordId(photo.id)) return;
+      const {type,bytes} = await parcelPhoto(photo.id, revision);
+      photo.data = 'data:' + type + ';base64,' + bytes.toString('base64');
+    }));
+    if (revision !== sessionRevision) throw new ApiError(401);
+  }
   return { detail, gallery, quote };
 }
 
@@ -497,6 +537,7 @@ function bindHandlers() {
   handle('packages:inspections',ids=>api('inspections?ids='+ids.join(',')));
   handle('packages:delete', id => api('packages/' + recordId(id), { method: 'DELETE' }));
   handle('package:detail', packageDetail);
+  handle('photo:save', saveParcelPhoto);
   handle('packages:search', input => api('packages?' + searchQuery(input, ['', 'ready', 'pending', 'warehouse', 'dispatched', 'exceptions'])));
   handle('shipment:create', input => api('shipments', { method: 'POST', body: input }));
   handle('shipment:search', input => api('shipments?' + searchQuery(input, ['', 'requested', 'processing', 'dispatched', 'cancelled', 'picking', 'packing', 'ready', 'reviewed', 'handed_over'])));

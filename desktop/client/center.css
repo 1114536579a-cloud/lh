@@ -263,3 +263,18 @@ progress::-webkit-progress-value { background:#069b81 }
   .ticket-summary,.facts { grid-template-columns:repeat(2,minmax(0,1fr)) }
 }
 @media (prefers-reduced-motion:reduce) { button { transition:none } }
+
+/* Limited photo storage */
+#photoAlerts { background:#fff8e7; border:1px solid #f3d39b; border-radius:12px; color:#773c0e; padding:14px 18px; margin-bottom:16px; font-size:14px }
+#photoAlerts div { display:flex; gap:12px; align-items:center; justify-content:space-between; margin-top:6px; overflow-wrap:anywhere }
+#photoAlerts summary { cursor:pointer; margin:8px 0 2px; font-weight:600 }
+#photoAlerts details { max-height:220px; overflow:auto }
+#photoAlerts button { flex-shrink:0 }
+.photo-reminder p { margin:2px 0 0; color:var(--muted); font-size:13px; line-height:1.5 }
+.gallery .gallery-items { grid-template-columns:repeat(auto-fill,minmax(min(205px,100%),1fr));gap:12px }
+.gallery-items figure { border:1px solid var(--line); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:8px }
+.gallery-items .photo-lifetime:not(:empty) { display:block; margin-top:5px; font-size:13px; line-height:1.45; color:#11615e }
+.gallery-items button { margin-top:auto; min-height:35px; justify-content:center }
+.photo-download-status { font-size:12px; color:var(--muted); overflow-wrap:anywhere }
+.photo-download-status:empty { display:none }
+@media(max-width:650px){#photoAlerts div{align-items:flex-start;flex-direction:column;gap:3px}}

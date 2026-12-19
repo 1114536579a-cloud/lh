@@ -330,6 +330,13 @@ const copy = {
   photoArrival: ['Фото приёмки', '到仓照片'],
   photoPacking: ['Фото упаковки', '打包照片'],
   photoUnavailable: ['Не удалось открыть часть фотографий.', '部分照片暂时无法查看。'],
+  photoDownload: ['Скачать фото','下载照片'],
+  photoDownloadError: ['Не удалось сохранить фото. Обновите список и повторите попытку.','照片保存失败，请刷新后重试。'],
+  photoProtected: ['Фото защищено от удаления','照片受保护，暂不清理'],
+  photoWaiting: ['Хранение до отправки','未出库，照片保留中'],
+  photoExpires: ['Скачайте до','请在此时间前下载'],
+  photoExpiring: ['Срок хранения фото заканчивается','货件照片即将到期'],
+  photoOpen: ['К фотографиям','查看照片'],
   quote: ['Расчёт за посылку', '单件报价'],
   shipmentQuote: ['Расчёт за весь груз', '整票报价单'],
   quoteLink: ['Расчёт', '整票报价'],
@@ -504,7 +511,21 @@ function empty(key = 'nothing') {
   return '<p class="empty">' + t(key) + '</p>';
 }
 
+function renderPhotoAlerts() {
+  const panel = $('#photoAlerts');
+  const rows = (state.data?.photoAlerts || []).filter(row => row.event_type === 'photo_expiring' &&
+    Number.isSafeInteger(+row.package_id) && +row.package_id > 0 && (!row.expires_at || Date.parse(row.expires_at) > Date.now()));
+  panel.hidden = !rows.length || !['home','forwarder'].includes(state.view);
+  if (panel.hidden) { panel.replaceChildren(); return; }
+  const opened = panel.querySelector('details')?.open;
+  const list = rows.map(row => '<div><span>' + e(lang === 'zh' ? row.message_zh : row.message_ru)
+    + '</span><button type="button" class="text-button" data-package="' + Number(row.package_id) + '">' + t('photoOpen') + ' ›</button></div>');
+  const extra = list.length > 1 ? '<details' + (opened?' open':'') + '><summary>' + (lang === 'zh' ? '更多提醒' : 'Другие напоминания')
+    + ' (' + (list.length-1) + ')</summary>' + list.slice(1).join('') + '</details>' : '';
+  panel.innerHTML = '<strong>' + t('photoExpiring') + '</strong>' + list[0] + extra;
+}
 function titleAndToolbar() {
+  renderPhotoAlerts();
   text('#viewTitle', t(state.view));
   text('#viewHelp', t(viewHelp[state.view]));
   if(state.view==='forwarder')window.cargoForwarder?.title();
@@ -804,6 +825,8 @@ function render() {
 }
 
 function showAuth() {
+  $('#photoAlerts').hidden = true;
+  $('#photoAlerts').replaceChildren();
   window.cargoForwarder?.reset();
   window.customerCenter?.reset();
   state.revision++;
@@ -1004,6 +1027,27 @@ function logDescription(note) {
   return note;
 }
 
+function retentionText(photo) {
+  if (photo.protection === 'not_dispatched') return t('photoWaiting');
+  if (photo.locked || photo.protected || ['exception','case','locked','incomplete'].includes(photo.protection)) return t('photoProtected');
+  if (photo.expires_at && Date.parse(photo.expires_at) > Date.now()) return t('photoExpires') + ' · ' + date(photo.expires_at);
+  return '';
+}
+
+async function downloadPhoto(button) {
+  const status = button.nextElementSibling;
+  button.disabled = true;
+  status.textContent = t('loading');
+  try {
+    const result = await window.client.savePhoto(Number(button.dataset.downloadPhoto));
+    if (button.isConnected) status.textContent = result.saved ? t('exportSaved') : '';
+  } catch {
+    if (button.isConnected) status.textContent = t('photoDownloadError');
+  } finally {
+    if (button.isConnected) button.disabled = false;
+  }
+}
+
 function renderPackageDetail(result) {
   const item = result.detail.package, quote = window.cargoForwarder?.child ? null : result.quote?.quote;
   const photos = result.gallery?.photos || [];
@@ -1019,7 +1063,10 @@ function renderPackageDetail(result) {
   const photoLabel=ph=>ph.photo_type==='inspection'?(lang==='zh'?'验货照片':'Фото проверки'):t(ph.photo_type==='packing'?'photoPacking':'photoArrival');
   const photosHtml = photos.filter(photo => typeof photo.data === 'string' && /^data:image\/(?:jpeg|png|gif|webp|avif|bmp);base64,/.test(photo.data))
     .map(photo => '<figure><img loading="lazy" src="' + e(photo.data) + '" alt="' + photoLabel(photo)
-      + '"><figcaption>' + photoLabel(photo) + ' · ' + date(photo.created_at) + '</figcaption></figure>');
+      + '"><figcaption>' + photoLabel(photo) + ' · ' + date(photo.created_at)
+      + '<span class="photo-lifetime">' + e(retentionText(photo)) + '</span></figcaption>'
+      + (Number.isSafeInteger(+photo.id) && +photo.id > 0 ? '<button class="btn subtle" type="button" data-download-photo="' + Number(photo.id)
+        + '">' + t('photoDownload') + '</button><span class="photo-download-status" role="status"></span>' : '') + '</figure>');
   const history = timeline.map(event => '<li><b>' + t(event.status === 'arrived' ? 'arrivedStatus' : event.status)
     + '</b> · <time>' + date(event.created_at) + '</time><p class="muted">' + e(logDescription(event.note)) + '</p></li>').join('');
   $('#detailBody').innerHTML = '<h2 class="tracking">' + e(item.tracking_number) + '</h2><p>' + badge(item.status, true)
@@ -1556,6 +1603,7 @@ document.addEventListener('click', event => {
   }
   if ('shipment' in data) return detail('shipment', Number(data.shipment));
   if ('sheet' in data) return openQuoteSheet(Number(data.sheet));
+  if ('downloadPhoto' in data) return downloadPhoto(button);
   if ('package' in data) return detail('package', Number(data.package));
   if ('bucket' in data) {
     state.packageFilter = data.bucket;

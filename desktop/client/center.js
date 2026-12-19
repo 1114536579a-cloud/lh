@@ -10,6 +10,7 @@
   const count = value => Math.max(0, Number(value) || 0);
   const labels = {
     received:['На складе','已入库'], dispatched:['Отправлено','已出库'],
+    photo_expiring:['Срок хранения фото','照片即将到期'],
     exception:['Требует внимания','异常'], case:['Обращение по посылке','异常处理'],
     quote:['Оценка посылки','包裹报价'], sheet:['Расчёт по партии','整票报价图'],
     bill:['Счёт обновлён','账单更新'], inspection:['Проверка','验货'], packed:['Упаковано','已打包'],
@@ -75,6 +76,15 @@
   }
   function renderRow(row) {
     if (mode === 'messages') {
+      if (row.kind === 'photo_expiring' && Number(row.parcel) > 0) {
+        const expiry = time(row.expires_at);
+        const available = !row.expires_at || Date.parse(row.expires_at) > Date.now();
+        const body = available ? tr(row.message_ru,row.message_zh) : tr('Срок хранения истёк.','照片保留期已到。');
+        return '<article class="message-line photo-reminder"><span class="badge" data-tone="warning">' + (available ? label(row.kind) : tr('Фотографии','货件照片'))
+          + '</span><div><button type="button" class="text-button" data-package="' + Number(row.parcel) + '">' + html(row.label)
+          + ' · ' + tr('К фотографиям','查看照片') + ' ›</button><p>' + html(body || (tr('Скачайте фотографии до ','请在以下时间前下载照片 ') + expiry))
+          + '</p></div><time>' + time(row.at) + '</time></article>';
+      }
       const link = row.ticket ? action('ticket',row.label,row.ticket,'text-button') : row.parcel
         ? '<button type="button" class="text-button" data-package="' + Number(row.parcel) + '">' + html(row.label) + '</button>'
         : html(row.label);
