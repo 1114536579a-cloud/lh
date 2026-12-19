@@ -1,4 +1,91 @@
 'use strict';
+// Per-parcel request picker. Keep selections keyed to the number, not a row position.
+(()=>{
+ 'use strict';
+ const zn=()=>document.documentElement.lang.toLowerCase().startsWith('zh');
+ const t=(ru,zh)=>zn()?zh:ru;
+ const stores=new WeakMap();
+ const normalize=s=>[...new Set(s.toUpperCase().split(/[\s,;，；、]+/).filter(x=>x.length>=5&&x.length<=80&&!/[<>]/.test(x)))].slice(0,100);
+ const formSel='#packageForm,#addForm,[data-fw-form=childAdd],[data-fw-form=register]';
+ function paint(f,restore){
+  if(!f?.matches(formSel))return;
+  const input=f.elements.tracking;if(!input)return;
+  const nums=normalize(input.value),old=restore||stores.get(f)||new Set(),selected=new Set(nums.filter(n=>old.has(n)));
+  stores.set(f,selected);
+  let box=f.querySelector('.qc-pick');
+  if(!box){
+   box=document.createElement('section');box.className='qc-pick';
+   (f.querySelector('#bulkCount,#addCounter')||input.closest('label')||input).after(box);
+   box.addEventListener('change',e=>{
+    const el=e.target,store=stores.get(f);
+    if(el.classList.contains('qc-all')){
+     for(const c of box.querySelectorAll('[data-qc-number]')){c.checked=el.checked;el.checked?store.add(c.value):store.delete(c.value)}
+    }else if(el.hasAttribute('data-qc-number'))el.checked?store.add(el.value):store.delete(el.value);
+    recalc(f);
+   });
+   f.addEventListener('reset',()=>{stores.delete(f);box.hidden=true;box.replaceChildren()});
+  }
+  box.hidden=!nums.length;
+  if(!nums.length){box.replaceChildren();return}
+  box.innerHTML='<div class="qc-head"><strong>'+t('Проверка и фото','验货拍照')+' <em></em></strong><label><input class="qc-all" type="checkbox">'+t('Все','全选')+'</label></div><p>'+t('Отметьте только те посылки, которые нужно проверить и сфотографировать.','仅勾选需要仓库检查并拍照的包裹。')+'</p><div class="qc-grid"></div>';
+  const list=box.lastElementChild;
+  for(const num of nums){
+   const label=document.createElement('label'),el=document.createElement('input'),span=document.createElement('span');
+   el.type='checkbox';el.dataset.qcNumber='';el.value=num;el.checked=selected.has(num);span.textContent=num;
+   label.append(el,span);list.appendChild(label);
+  }
+  recalc(f);
+ }
+ function recalc(f){
+  const box=f.querySelector('.qc-pick'),n=stores.get(f)?.size||0,m=box.querySelectorAll('[data-qc-number]').length;
+  const all=box.querySelector('.qc-all');all.checked=n===m&&n>0;all.indeterminate=n>0&&n<m;
+  box.querySelector('em').textContent=n+' / '+m;
+ }
+ function payload(f){
+  const numbers=normalize(f.elements.tracking.value).filter(n=>stores.get(f)?.has(n));
+  return numbers.length?{inspectionNumbers:numbers}:{};
+ }
+ function badge(p){
+  if(!p?.inspection_requested)return '';
+  const done=!!p.inspection_photo_id;
+  const label=done?t('Фото готовы','验货照已上传'):p.received_at?t('Ждёт проверки','待验货拍照'):t('Проверка при приёмке','到仓需验货拍照');
+  return '<span class="qc-badge'+(done?' qc-done':'')+'" data-qc-id="'+Number(p.id)+'" data-qc-photo="'+Number(p.inspection_photo_id||0)+'">'+label+'</span>';
+ }
+ document.addEventListener('input',e=>{if(e.target.name==='tracking')paint(e.target.form)});
+ window.parcelCheck={paint,payload,badge};
+// Recheck only visible inspection requests. Preserve typed numbers, selection and scroll.
+function watch(root,fetchState,update){
+ let busy=false;
+ async function check(){
+  if(busy||document.hidden||!root())return;
+  const badges=Array.from(document.querySelectorAll('[data-qc-id]')).filter(el=>el.getClientRects().length);
+  if(!badges.length)return;
+  busy=true;
+  try{
+   const ids=[...new Set(badges.map(el=>+el.dataset.qcId))].slice(0,300);const data=await fetchState(ids);
+   if(!root())return;
+   const byId=new Map(data.items.map(p=>[p.id,p]));
+   let opened=null;
+   for(const el of badges){
+    const p=byId.get(+el.dataset.qcId);
+    if(!p||!el.isConnected)continue;
+    const changed=+el.dataset.qcPhoto!==Number(p.inspection_photo_id||0);
+    if(changed&&el.closest('#detailBody,#detailContent')){opened=p;continue}
+    const html=badge(p);
+    if(el.outerHTML!==html)el.outerHTML=html;
+   }
+   if(opened)await update(opened.id);
+  }catch{}finally{busy=false}
+ }
+ window.setInterval(check,12000);
+ document.addEventListener('visibilitychange',check);
+}
+window.parcelCheck.watch=watch;
+
+
+})();
+
+'use strict';
 
 const copy = {
   forwarder: ['Клиенты и отправки','客户与发货'],
@@ -506,7 +593,7 @@ function renderPackages() {
       : '';
     return '<tr' + (checked ? ' class="is-selected"' : '') + '><td>' + check + '</td><td>'
       + '<button type="button" class="text-button tracking" data-package="' + id + '">' + e(item.tracking_number) + '</button>'
-      + '<small>' + e([item.courier, item.description, item.order_reference].filter(Boolean).join(' · ')) + '</small>'
+      + window.parcelCheck.badge(item) + '<small>' + e([item.courier, item.description, item.order_reference].filter(Boolean).join(' · ')) + '</small>'
       + '</td><td>' + badge(item.status, true) + '</td><td data-caption="' + e(t('weight')) + '">' + formatWeight(item.weight_kg)
       + '</td><td data-caption="' + e(t('arrived')) + '"><time>' + date(item.received_at || item.arrived_at) + '</time></td><td data-caption="' + e(t('sentAt')) + '"><time>' + date(item.dispatched_at)
       + '</time></td><td class="actions"><button type="button" class="text-button" data-package="' + id + '">'
@@ -929,14 +1016,15 @@ function renderPackageDetail(result) {
     + '</b><p>' + t('weight') + ' · ' + formatWeight(quote.weight_kg ?? item.weight_kg)
     + (dimensions.every(value => value != null) ? ' · ' + t('size') + ' ' + dimensions.map(e).join(' × ') + ' ' + t('dimensionsUnit') : '')
     + '</p><p>' + e(quote.note) + '</p><time>' + date(quote.created_at) + '</time></section>' : '';
+  const photoLabel=ph=>ph.photo_type==='inspection'?(lang==='zh'?'验货照片':'Фото проверки'):t(ph.photo_type==='packing'?'photoPacking':'photoArrival');
   const photosHtml = photos.filter(photo => typeof photo.data === 'string' && /^data:image\/(?:jpeg|png|gif|webp|avif|bmp);base64,/.test(photo.data))
-    .map(photo => '<figure><img loading="lazy" src="' + e(photo.data) + '" alt="' + t(photo.photo_type === 'packing' ? 'photoPacking' : 'photoArrival')
-      + '"><figcaption>' + t(photo.photo_type === 'packing' ? 'photoPacking' : 'photoArrival') + ' · ' + date(photo.created_at) + '</figcaption></figure>');
+    .map(photo => '<figure><img loading="lazy" src="' + e(photo.data) + '" alt="' + photoLabel(photo)
+      + '"><figcaption>' + photoLabel(photo) + ' · ' + date(photo.created_at) + '</figcaption></figure>');
   const history = timeline.map(event => '<li><b>' + t(event.status === 'arrived' ? 'arrivedStatus' : event.status)
     + '</b> · <time>' + date(event.created_at) + '</time><p class="muted">' + e(logDescription(event.note)) + '</p></li>').join('');
   $('#detailBody').innerHTML = '<h2 class="tracking">' + e(item.tracking_number) + '</h2><p>' + badge(item.status, true)
     + ' <span class="muted">' + e([item.courier, item.description].filter(Boolean).join(' · ')) + '</span></p>'
-    + '<div class="facts"><div><span>' + t('arrived') + '</span><b>' + intakeTime + '</b></div>'
+    + window.parcelCheck.badge(item) + '<div class="facts"><div><span>' + t('arrived') + '</span><b>' + intakeTime + '</b></div>'
     + '<div><span>' + t('sentAt') + '</span><b>' + date(dispatchedAt) + '</b></div><div><span>' + t('weight')
     + '</span><b>' + formatWeight(item.weight_kg) + '</b></div></div>' + quoteBox
     + (!window.cargoForwarder?.child && result.detail.shipment ? '<p><button type="button" class="text-button" data-shipment="' + Number(result.detail.shipment.id) + '">' + t('shipmentCode') + ' · ' + e(result.detail.shipment.ticket_number) + ' ›</button></p>' + quoteSummary(result.detail) : '')
@@ -1172,6 +1260,7 @@ function normalizeNumbers(value) {
 
 function renderAddCounter() {
   const tracking = $('#addForm').elements.tracking;
+  window.parcelCheck.paint($('#addForm'));
   const count = normalizeNumbers(tracking.value).length;
   text('#addCounter', t('uniqueNumbers') + ' · ' + count + ' / 100');
 }
@@ -1378,7 +1467,7 @@ handleForm('addForm', 'addMsg', async (values, form) => {
   }
   const revision = state.revision;
   const result = await window.client.add({
-    trackingNumbers, description: values.description.trim(), courier: values.courier.trim(),
+    trackingNumbers,...window.parcelCheck.payload(form), description: values.description.trim(), courier: values.courier.trim(),
     orderReference: values.orderReference.trim()
   });
   if (revision !== state.revision) return;
@@ -1669,3 +1758,5 @@ feedback('#loginMsg', t('autoLogin'), 'info');
     if(!signIn.dataset.busy)signIn.disabled = false;
   }
 })();
+
+if(window.client?.inspectionState)window.parcelCheck.watch(()=>!!state.user,ids=>window.client.inspectionState(ids),async id=>{const token=state.detail;const result=await window.client.detail(id);if(state.detail===token&&$('#detailDialog').open)renderPackageDetail(result)});

@@ -382,7 +382,7 @@ async function addTrackingNumbers(input) {
     if (revision !== sessionRevision) throw new ApiError(401);
     let response;
     try {
-      response = await api('packages', { method: 'POST', body: { ...input, trackingNumbers: chunk } });
+      response = await api('packages', { method: 'POST', body: { ...input, trackingNumbers: chunk,...(Array.isArray(input.inspectionNumbers)?{inspectionNumbers:input.inspectionNumbers.filter(n=>chunk.includes(n))}:{}) } });
     } catch (error) {
       if (revision !== sessionRevision) throw new ApiError(401);
       if (error.status === 409 && Array.isArray(error.payload?.duplicates)) {
@@ -494,6 +494,7 @@ function bindHandlers() {
   });
   handle('recovery:save', input => api('recovery', { method: 'POST', body: input }));
   handle('packages:add', addTrackingNumbers);
+  handle('packages:inspections',ids=>api('inspections?ids='+ids.join(',')));
   handle('packages:delete', id => api('packages/' + recordId(id), { method: 'DELETE' }));
   handle('package:detail', packageDetail);
   handle('packages:search', input => api('packages?' + searchQuery(input, ['', 'ready', 'pending', 'warehouse', 'dispatched', 'exceptions'])));
