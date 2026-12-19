@@ -264,6 +264,22 @@ progress::-webkit-progress-value { background:#069b81 }
 }
 @media (prefers-reduced-motion:reduce) { button { transition:none } }
 
+/* Counts belong to one image only. Keep long marks within the gallery column. */
+.pc-card{min-width:0;border:1px solid #d7e7f4;border-radius:10px;overflow-wrap:anywhere;background:#f5f9fd;color:#142d48;font-size:13px;line-height:1.45;text-align:left;font-variant-numeric:tabular-nums}
+.pc-card .pc-title{background:#e5f0fb;padding:7px 10px;border-radius:9px 9px 0 0;font-size:13px;font-weight:700;color:#164e86}
+.pc-card .pc-item,.pc-card .pc-total{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 0;margin:0 10px}
+.pc-card .pc-item+.pc-item,.pc-card .pc-total,.pc-card .pc-note,.pc-card details{border-top:1px solid #d7e7f4}
+.pc-card .pc-item>div{display:flex;flex-direction:column;align-items:flex-start;min-width:0;gap:3px}
+.pc-card .pc-size{color:#164e86;font-weight:600;max-width:100%;overflow-wrap:anywhere}
+.pc-card .pc-item>b,.pc-card .pc-total>b{color:#056559;font-size:14px;white-space:nowrap}
+.pc-card .pc-total{flex-wrap:wrap;justify-content:flex-end;font-weight:700}
+.pc-card .pc-total span{margin-right:auto}
+.pc-card details{margin:0;padding:0}
+.pc-card summary{cursor:pointer;min-height:36px;padding:9px 10px;color:#174e9e;font-weight:650}
+.pc-card summary:focus-visible{outline:2px solid #175db1;outline-offset:-3px}
+.pc-card .pc-note{color:#354f69;white-space:pre-wrap;margin:0 10px;padding:8px 0}
+.pc-card .pc-note b{color:#14385d}
+
 /* Limited photo storage */
 #photoAlerts { background:#fff8e7; border:1px solid #f3d39b; border-radius:12px; color:#773c0e; padding:14px 18px; margin-bottom:16px; font-size:14px }
 #photoAlerts div { display:flex; gap:12px; align-items:center; justify-content:space-between; margin-top:6px; overflow-wrap:anywhere }
@@ -271,8 +287,8 @@ progress::-webkit-progress-value { background:#069b81 }
 #photoAlerts details { max-height:220px; overflow:auto }
 #photoAlerts button { flex-shrink:0 }
 .photo-reminder p { margin:2px 0 0; color:var(--muted); font-size:13px; line-height:1.5 }
-.gallery .gallery-items { grid-template-columns:repeat(auto-fill,minmax(min(205px,100%),1fr));gap:12px }
-.gallery-items figure { border:1px solid var(--line); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:8px }
+.gallery .gallery-items { grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:12px }
+.gallery-items figure { min-width:0; border:1px solid var(--line); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:8px }
 .gallery-items .photo-lifetime:not(:empty) { display:block; margin-top:5px; font-size:13px; line-height:1.45; color:#11615e }
 .gallery-items button { margin-top:auto; min-height:35px; justify-content:center }
 .photo-download-status { font-size:12px; color:var(--muted); overflow-wrap:anywhere }
