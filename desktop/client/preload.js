@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('client', {
   recover: input => call('recover', input),
   changePassword: input => call('password:change', input),
   setRecovery: input => call('recovery:save', input),
+  inspectionState:()=>call('packages:inspections'),
   add: input => call('packages:add', input),
   remove: id => call('packages:delete', id),
   detail: id => call('package:detail', id),

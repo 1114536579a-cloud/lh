@@ -435,7 +435,7 @@ function line(title,sub,tools='',body=''){
         (ps.every(canAssign)?'<details class="fw-fold"><summary>'+e(t('Привязать к клиенту вместо отправки','将主唛头货物分配给客户'))+'</summary>'+form('assign',assignTo,t('Передать выбранные посылки','分配所选包裹'))+'</details>':'')+'</div>':'')+
       (list.slice(0,300).map(p=>'<article class="fw-item"><label><input type="checkbox" data-fw-pick="'+Number(p.id)+'" '+(selected.has(+p.id)?'checked':'')+(ready(p)?'':' disabled')+'><span><b>'+e(p.tracking_number)+'</b>'+
         caption([responsible(p),p.description,weight(p.weight_kg),fmtDate(p.received_at)].filter(Boolean).join(' · '))+'</span></label>'+
-        '<div class="fw-actions">'+status(p.status)+(p.photo_count?caption(t('Фото · ','照片 · ')+p.photo_count):'')+
+        '<div class="fw-actions">'+status(p.status)+(window.parcelCheck?.badge(p)||'')+(p.photo_count?caption(t('Фото · ','照片 · ')+p.photo_count):'')+
         button('detail',t('Детали','详情'),p.id)+'</div></article>').join('')||empty())+
       (list.length>300?caption(t('Показаны первые 300 записей. Уточните поиск.','仅显示前 300 条，请进一步筛选。')):''),
       action('register',titles().register,Number(clientFilter)||''));
@@ -587,7 +587,7 @@ function simple(){
       (list.slice(0,150).map(p=>line(p.tracking_number,[
           p.received_at?t('Принято ','入库 ')+fmtDate(p.received_at):'',
           p.dispatched_at?t('Отправлено ','出库 ')+fmtDate(p.dispatched_at):''
-        ].filter(Boolean).join(' · ')||t('Ожидает приёмки','等待仓库签收'),status(p.status)+
+        ].filter(Boolean).join(' · ')||t('Ожидает приёмки','等待仓库签收'),status(p.status)+(window.parcelCheck?.badge(p)||'')+(p.inspection_requested&&!work.offline?button('qcDetail',t('Проверка и фото','验货照片'),p.id):'')+
         (!work.offline&&!p.received_at&&['submitted','in_transit'].includes(p.status)?button('deleteNumber',t('Удалить','删除单号'),p.id,'fw-danger'):''))).join('')||
           empty(packages().length?t('Совпадений нет.','没有匹配的单号。'):t('Добавьте трек-номер выше, чтобы следить за посылкой.','在上方填写单号，随后可在此查看状态。')))+
       (list.length>150?caption(t('Показаны первые 150 результатов. Уточните поиск.','仅显示前 150 条，请进一步搜索。')):''):
@@ -603,7 +603,7 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
   function render(){
     if(!enabled())return;
     root.dataset.guideView=child()?'child':view;
-    if(child()){root.innerHTML=simple();return}
+    if(child()){root.innerHTML=simple();window.parcelCheck?.paint(root.querySelector('[data-fw-form=childAdd]'));return}
     if(view==='settings')brandLogo=ctx.logo||'';
     const needsWork=['parcels','requests','tickets','finance','bill'].includes(view);
     const body=!work&&needsWork?empty(t('Обновите данные, чтобы открыть список.','请刷新以获取完整清单。'))+button('reload',t('Обновить','刷新')):pages[view]();
@@ -724,6 +724,7 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
     if(!enabled())return;
     if(child()){
       const p=packages().find(x=>+x.id===+id);
+      if(key==='qcDetail'&&p?.inspection_requested&&!work.offline)return host.detail(+id);
       if(key==='deleteNumber'&&p&&!p.received_at&&!work.offline)return confirmAction(t('Удалить номер ','确定删除单号 ')+p.tracking_number+'?',
         ()=>post('childDelete',{id:+id},'simple',t('Номер удалён.','单号已删除。')));
       return;
@@ -799,7 +800,7 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
         if(key==='register'&&!+values.customerId)throw Error('ACCOUNT');
         if(trackingNumbers.length>100)throw Error('AGENT_TOO_MANY');
         if(!trackingNumbers.length||trackingNumbers.some(n=>n.length<5||n.length>80))throw Error('AGENT_INVALID');
-        return post(key==='childAdd'?'childAdd':'submit',key==='childAdd'?{trackingNumbers}:{customerId:+values.customerId,trackingNumbers},key==='childAdd'?'simple':'parcels',r=>t('Добавлено: ','新增 ')+(r.added?.length||0)+' · '+
+        return post(key==='childAdd'?'childAdd':'submit',{trackingNumbers,...window.parcelCheck?.payload(f),...(key==='register'?{customerId:+values.customerId}:{})},key==='childAdd'?'simple':'parcels',r=>t('Добавлено: ','新增 ')+(r.added?.length||0)+' · '+
           t('Дубликатов: ','重复 ')+(r.duplicates?.length||0)+' · '+t('Со склада: ','已到仓 ')+(r.matchedCount||0));
       }
       case 'direct':{
