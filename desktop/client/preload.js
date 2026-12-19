@@ -7,6 +7,8 @@ const call = (name, ...args) => ipcRenderer.invoke(name, ...args).catch(error =>
 });
 
 contextBridge.exposeInMainWorld('client', {
+  recoverByPhone: language => call('phone:recover', language),
+  paymentContact: () => call('payment:contact'),
   center: input=>call('center',input),
   reviewMode: () => call('app:review'),
   setLanguage: language => call('app:language', language),

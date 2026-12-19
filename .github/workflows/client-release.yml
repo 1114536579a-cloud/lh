@@ -1,26 +1,26 @@
 name: Build LiHui Cargo Client
-
 on:
   push:
     tags:
-      - "client-v*"
-
+      - 'client-v*'
 permissions:
-  contents: write
-
+  contents: read
 jobs:
   build:
+    timeout-minutes: 22
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
+            platform: win
             command: npm run build
             files: |
               desktop/client/dist/Cargo-1226-Windows-*.exe
               desktop/client/dist/Cargo-1226-Windows-*.exe.blockmap
               desktop/client/dist/latest.yml
-          - os: macos-15-intel
+          - os: macos-15
+            platform: mac
             command: npm run build:mac -- --arm64
             files: |
               desktop/client/dist/Cargo-1226-macOS-*.dmg
@@ -42,8 +42,11 @@ jobs:
           cache-dependency-path: desktop/client/package-lock.json
       - run: npm ci
       - run: ${{ matrix.command }}
-      - uses: softprops/action-gh-release@v2
+      - run: npm install --prefix ../checks --no-audit --no-fund --ignore-scripts playwright-core@1.56.1
+      - run: node ../checks/launch.cjs
+      - uses: actions/upload-artifact@v4
         with:
-          files: ${{ matrix.files }}
-          generate_release_notes: true
-          fail_on_unmatched_files: true
+          name: Cargo-1226-${{ matrix.platform }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 7

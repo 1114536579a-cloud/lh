@@ -404,7 +404,19 @@ function bindHandlers() {
   }, false);
   handle('me', async () => verifyCustomer(await api('me')), false);
   handle('load', getSnapshot);
-  handle('apply', input => api('apply', { method: 'POST', body: input }), false);
+  handle('apply', input => {
+    const phone = String(input.phone || input.contact || '').replace(/[\s()-]/g, '');
+    if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw new ApiError(400, 'PHONE_INVALID');
+    return api('apply', { method: 'POST', body: { ...input, phone, contact: phone } });
+  }, false);
+  handle('phone:recover', language => {
+    if (poolReview) throw new ApiError(403);
+    return shell.openExternal('https://www.lihui-cargo.ru/app-login?recover=phone&lang=' + (language === 'zh' ? 'zh' : 'ru'));
+  }, false);
+  handle('payment:contact', () => {
+    if (poolReview) throw new ApiError(403);
+    return shell.openExternal('https://t.me/cargo1226');
+  });
   handle('recover', async input => {const r=await api('recover-password',{method:'POST',body:input});if(vault.state().code===input.customerCode.trim().toUpperCase())vault.clear();return r}, false);
   handle('password:change', async input => {const r=await api('change-password',{method:'POST',body:input}); vault.clear();return r});
   handle('recovery:save', input => api('recovery', { method: 'POST', body: input }));
@@ -480,7 +492,7 @@ const vault=require('./remember.cjs')(dataDir(),require('electron').safeStorage)
 app.whenReady().then(() => {
   bindHandlers();
   win = new BrowserWindow({
-    width: 1320, height: 880, minWidth: 850, minHeight: 630,
+    width: 1320, height: 880, minWidth: 700, minHeight: 540,
     title: 'Cargo-1226',
     icon: path.join(__dirname, 'icon.png'), backgroundColor: '#f0f4fa', autoHideMenuBar: true,
     webPreferences: {

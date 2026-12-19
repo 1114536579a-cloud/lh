@@ -2,18 +2,18 @@
 
 const copy = {
   rememberCode:['Запомнить код','记住账号'],rememberPass:['Запомнить пароль','记住密码'],autoEnter:['Входить автоматически','自动登录'],
-  authTitle: ['Ваши посылки в одном кабинете', '所有货件，一个工作台'],
-  authIntro: ['Следите за приёмкой на складе в Китае, смотрите фото и оформляйте отправки.', '跟踪中国仓库签收、查看照片并申请发货。'],
+  authTitle: ['Доставка из Китая под контролем', '中国发货，全程可查'],
+  authIntro: ['Добавьте трек-номера, выберите посылки на складе и оформите отправку.', '添加快递单号，跟踪到仓状态，选择货件合并发货。'],
   authArrival: ['Приёмка и фотографии', '签收记录与照片'],
   authRequests: ['Заявки на отправку', '在线提交发货申请'],
-  authTracking: ['История и уведомления', '货件历史与到仓通知'],
-  login: ['Вход', '登录'],
+  authTracking: ['Счета по отправкам', '按货号核对账单'],
+  login: ['Вход в кабинет', '登录客户中心'],
   loginHelp: ['Войдите по номеру клиента и паролю.', '使用客户编号和密码登录。'],
   customerCode: ['Номер клиента', '客户编号'],
   password: ['Пароль', '密码'],
   showPassword: ['Показать пароль', '显示密码'],
   signIn: ['Войти', '登录'],
-  register: ['Подать заявку', '申请开户'],
+  register: ['Зарегистрироваться', '注册账户'],
   forgot: ['Забыли пароль?', '找回密码'],
   clientPortal: ['Кабинет клиента', '客户中心'],
   home: ['Обзор', '概览'],
@@ -22,7 +22,7 @@ const copy = {
   caseCenter: ['Проблемы', '异常处理'],
   caseCenterHelp: ['Посмотрите замечания склада и передайте, что делать с отправкой.', '查看仓库反馈，选择这票货接下来怎么处理。'],
   account: ['Настройки', '账户设置'],
-  logout: ['Сменить аккаунт / выйти', '退出 / 切换账号'],
+  logout: ['Выйти', '退出登录'],
   refresh: ['Обновить', '刷新'],
   add: ['Добавить номера', '添加单号'],
   mark: ['Маркировка клиента', '客户唛头'],
@@ -77,7 +77,25 @@ const copy = {
   requestedCodeInvalid: ['Укажите код в формате LH110 или LH-110.', '请输入类似 LH110 或 LH-110 的客户代码。'],
   passwordHelp: ['Не менее 8 символов, включая буквы и цифры.', '至少 8 个字符，包含字母和数字。'],
   optionalRecovery: ['Настроить восстановление пароля (необязательно)', '设置找回密码信息（选填）'],
-  contact: ['Телефон или мессенджер', '电话或即时联系方式'],
+  contact: ['Телефон с кодом страны', '手机号码（含国家区号）'],
+  phoneHelp: ['Укажите номер, по которому можно связаться с вами для восстановления доступа.', '请填写能接听回拨的手机号，以便找回密码。'],
+  phoneInvalid: ['Введите + и номер с кодом страны, например +7 999 123-45-67.', '请以 + 和国家区号开头，例如 +86 138 0000 0000。'],
+  phonePlaceholder: ['+7 999 123-45-67', '+86 138 0000 0000'],
+  phoneRecover: ['Восстановить на сайте', '打开网站找回密码'],
+  phoneRecoverHelp: ['На сайте можно запросить звонок на указанный при регистрации номер или код в привязанном Telegram.', '在网站上申请回拨注册手机号，或通过已绑定的 Telegram 获取验证码。'],
+  phraseRecover: ['Использовать секретную фразу', '使用预留的验证短语'],
+  phoneOpened: ['Завершите восстановление в браузере и войдите с новым паролем.', '请在浏览器中完成重置，再用新密码登录。'],
+  openError: ['Не удалось открыть ссылку. Попробуйте ещё раз.', '链接打开失败，请重试。'],
+  tickets: ['Счета', '货号账单'],
+  messages: ['Уведомления', '消息中心'],
+  ticketsHelp: ['Суммы, оплаты и состав каждой отправки.', '按货号查看各币种待付金额、付款进度和货件清单。'],
+  messagesHelp: ['Статусы посылок, новые расчёты и счета.', '查看货件状态、报价和账单更新。'],
+  billLink: ['Счёт', '查看账单'],
+  shipReady: ['Выбрать для отправки', '选货发货'],
+  language: ['Язык интерфейса', '界面语言'],
+  overviewGroup: ['Рабочий стол', '业务中心'],
+  serviceGroup: ['Сервис', '个人服务'],
+  markHelp: ['Попросите продавца указать этот код на каждой посылке.', '请让卖家在每件包裹上标注此唛头。'],
   goods: ['Описание товара', '货物说明'],
   repeatPassword: ['Повторите пароль', '确认密码'],
   recovery: ['Секретная фраза для восстановления', '找回密码的验证短语'],
@@ -256,6 +274,7 @@ const copy = {
 };
 
 const serverErrors = new Map([
+  ['PHONE_INVALID', 'phoneInvalid'],
   ['Неверный номер клиента или пароль', 'loginError'],
   ['Слишком много попыток. Повторите через 15 минут.', 'attempt15'],
   ['Слишком много попыток. Повторите через 30 минут.', 'attempt30'],
@@ -308,7 +327,7 @@ const bucket = {
   exceptions: ['exception'],
   ready: ['received', 'inspection']
 };
-const viewHelp = { home: 'homeHelp', packages: 'packagesHelp', shipments: 'shipmentsHelp', caseCenter: 'caseCenterHelp', account: 'accountHelp' };
+const viewHelp = { tickets: 'ticketsHelp', messages: 'messagesHelp', home: 'homeHelp', packages: 'packagesHelp', shipments: 'shipmentsHelp', caseCenter: 'caseCenterHelp', account: 'accountHelp' };
 
 const items = () => state.data?.packages.packages || [];
 const shipments = () => state.data?.shipments.shipments || [];
@@ -381,6 +400,7 @@ function go(view) {
   if (!viewHelp[view]) return;
   state.view = view;
   titleAndToolbar();
+  window.customerCenter?.navigate(view);
   window.scrollTo({ top: 0 });
   if (view === 'caseCenter' && state.data?.workflow?.cases && state.caseRows === null) void loadCases();
 }
@@ -404,7 +424,7 @@ function disableWrites() {
 function renderOverview() {
   const counts = state.data?.dashboard.counts ?? {};
   $('#stats').innerHTML = ['total', 'pending', 'warehouse', 'dispatched', 'exceptions'].map(key =>
-    '<button type="button" data-bucket="' + (key === 'total' ? '' : key) + '"><strong>' + (Number(counts[key]) || 0)
+    '<button type="button" data-bucket="' + (key === 'total' ? '' : key) + '"><svg aria-hidden="true"><use href="#stat-' + key + '"></use></svg><strong>' + (Number(counts[key]) || 0)
     + '</strong><span>' + t(key) + '</span></button>').join('');
   const recent = items().slice(0, 5);
   $('#recent').innerHTML = recent.map(item => '<div class="activity-row"><div><button type="button" class="text-button tracking" data-package="'
@@ -452,8 +472,8 @@ function renderPackages() {
     return '<tr' + (checked ? ' class="is-selected"' : '') + '><td>' + check + '</td><td>'
       + '<button type="button" class="text-button tracking" data-package="' + id + '">' + e(item.tracking_number) + '</button>'
       + '<small>' + e([item.courier, item.description, item.order_reference].filter(Boolean).join(' · ')) + '</small>'
-      + '</td><td>' + badge(item.status, true) + '</td><td>' + formatWeight(item.weight_kg)
-      + '</td><td><time>' + date(item.received_at || item.arrived_at) + '</time></td><td><time>' + date(item.dispatched_at)
+      + '</td><td>' + badge(item.status, true) + '</td><td data-caption="' + e(t('weight')) + '">' + formatWeight(item.weight_kg)
+      + '</td><td data-caption="' + e(t('arrived')) + '"><time>' + date(item.received_at || item.arrived_at) + '</time></td><td data-caption="' + e(t('sentAt')) + '"><time>' + date(item.dispatched_at)
       + '</time></td><td class="actions"><button type="button" class="text-button" data-package="' + id + '">'
       + t('details') + '</button>' + remove + '</td></tr>';
   }).join('') || '<tr><td colspan="7">' + empty(items().length ? 'noMatch' : 'nothing') + '</td></tr>';
@@ -461,6 +481,10 @@ function renderPackages() {
   renderPageControls('packages');
   renderSelection();
   disableWrites();
+}
+
+function invoiceButton(s) {
+  return s.status === 'cancelled' ? '' : '<button class="text-button" type="button" data-invoice="' + Number(s.id) + '">' + t('billLink') + '</button>';
 }
 
 function renderShipments() {
@@ -487,7 +511,7 @@ function renderShipments() {
       + '<div>' + badge(stageLabel(stageOf(s))) + '<div class="progress"><progress value="' + scanned + '" max="' + Math.max(total, 1)
       + '" aria-label="' + t(s.stage ? 'boxScanned' : 'scanned') + '"></progress><b>' + scanned + '/' + total + '</b></div>'
       + (active ? '<small>' + t(s.stage ? 'boxNotScanned' : 'unscanned') + ' · ' + Math.max(0, total - scanned) + '</small>' : '') + '</div>'
-      + '<div><button class="text-button" type="button" data-shipment="' + Number(s.id) + '">' + t('details') + '</button>' + cancel + '</div></article>';
+      + '<div><button class="text-button" type="button" data-shipment="' + Number(s.id) + '">' + t('details') + '</button>' + invoiceButton(s) + cancel + '</div></article>';
   }).join('') || empty(shipments().length ? 'noMatch' : 'nothing');
   renderPageControls('shipments');
   disableWrites();
@@ -658,6 +682,7 @@ function render() {
 }
 
 function showAuth() {
+  window.customerCenter?.reset();
   state.revision++;
   state.detail = null;
   clearSheet();
@@ -751,6 +776,7 @@ async function refresh({ announce = false } = {}) {
       state.syncing = false;
       render();
       if (state.view === 'caseCenter' && !readOnly()) void loadCases();
+      if (announce) window.customerCenter?.refresh();
       if (announce && !readOnly()) {
         const page = state.history[state.view];
         if (page?.input) void searchHistory(state.view, page.offset, page.input);
@@ -768,6 +794,7 @@ function openDialog(id) {
     $('#applyForm').elements.password.type = 'password';
     $('#applyForm details').open = false;
   }
+  if (id === 'recoverDialog') $('#recoverDialog details').open = false;
   if (id === 'addDialog') renderAddCounter();
   for (const message of $$('.feedback', dialog)) message.textContent = '';
   dialog.showModal();
@@ -974,7 +1001,7 @@ function renderShipmentDetail(result, onlyUnscanned) {
     + '<div class="ticket-summary"><div>' + t('items') + '<b>' + entries.length + '</b></div><div>'
     + t(hasOperationStage ? 'picked' : 'scanned') + '<b>' + (hasOperationStage ? entries.filter(item => item.picked_at).length : scanned)
     + '</b></div><div>' + t(hasOperationStage ? 'boxCount' : 'unscanned') + '<b>' + (hasOperationStage ? boxes.length : entries.length - scanned) + '</b></div></div>'
-    + quoteSummary(result) + operationDetails(shipment, boxes, entries)
+    + invoiceButton(shipment) + quoteSummary(result) + operationDetails(shipment, boxes, entries)
     + '<div class="ticket-tools"><label><input id="onlyUnscanned" type="checkbox"' + (onlyUnscanned ? ' checked' : '')
     + '>' + t(hasOperationStage ? 'onlyWithoutBox' : 'onlyUnscanned') + '</label><button type="button" class="text-button" id="copyNumbers">' + t('copyNumbers')
     + '</button>' + (window.client.exportShipment ? '<button type="button" class="text-button" id="exportParcels">' + t('exportParcels') + '</button>' : '')
@@ -1167,8 +1194,13 @@ handleForm('applyForm', 'applyMsg', async (values, form) => {
     form.elements.customerCode.focus();
     return feedback('#applyMsg', t('requestedCodeInvalid'));
   }
+  const phone = values.contact.trim().replace(/[\s()-]/g, '');
+  if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
+    form.elements.contact.focus();
+    return feedback('#applyMsg', t('phoneInvalid'));
+  }
   await window.client.apply({
-    name: code, customerCode: code, contact: values.contact.trim(),
+    name: code, customerCode: code, contact: phone, phone,
     password: values.password, recoveryAnswer: values.recovery.trim()
   });
   form.reset();
@@ -1176,6 +1208,17 @@ handleForm('applyForm', 'applyMsg', async (values, form) => {
   forgetField(); $('#loginForm').elements.code.value = code;
   feedback('#applyMsg', t('applyDone'), 'success');
 });
+$('#phoneRecover').onclick = async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await window.client.recoverByPhone(lang);
+    forgetField();
+    feedback('#phoneMsg', t('phoneOpened'), 'info');
+  } catch {
+    feedback('#phoneMsg', t('openError'));
+  } finally { button.disabled = false; }
+};
 handleForm('recoverForm', 'recoverMsg', async (values, form) => {
   if (!passwordsMatch(values)) return feedback('#recoverMsg', t('passwordMismatch'));
   await window.client.recover({ customerCode: values.code.trim(), recoveryAnswer: values.recovery.trim(), newPassword: values.password });
@@ -1258,8 +1301,17 @@ document.addEventListener('click', event => {
     localStorage.setItem('lang', lang);
     for (const message of $$('.feedback')) feedback('#' + message.id, '');
     translateStatic();
+    window.customerCenter?.refresh();
     renderAddCounter();
     render();
+    return;
+  }
+  if ('invoice' in data) {
+    button.closest('dialog')?.close();
+    state.view = 'tickets';
+    titleAndToolbar();
+    window.customerCenter?.navigate('tickets', Number(data.invoice));
+    window.scrollTo({ top: 0 });
     return;
   }
   if ('view' in data || 'go' in data) return go(data.view || data.go);
