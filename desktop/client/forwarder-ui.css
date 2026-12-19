@@ -81,3 +81,17 @@ body[data-portal=client] #packageRows button.remove-parcel{display:inline-flex!i
  .fw .fw-print,#fwStatement{display:block!important;background:white!important;color:#000!important;padding:12px;break-inside:avoid}
 }
 
+/* The prefix always comes from the authenticated forwarding account. */
+.fw .fw-grid{align-items:start}
+.fw .fw-composite{display:flex;align-items:stretch;min-height:44px;border:1px solid #b5c9df;border-radius:10px;background:#fff;overflow:hidden}
+.fw .fw-composite:focus-within{border-color:#185ecd;box-shadow:0 0 0 3px #1c66d41a}
+.fw .fw-prefix{display:flex;align-items:center;gap:6px;flex:0 1 auto;max-width:63%;padding:9px 11px;background:#e8f1fd;color:#174682;border-right:1px solid #bfd6f0;font-variant-numeric:tabular-nums}
+.fw .fw-prefix svg{flex:none}
+.fw .fw-prefix b{overflow-wrap:anywhere;line-height:1.25}
+.fw .fw-composite input[name=code]{width:0;flex:1 1 94px;border:0;outline:0;box-shadow:none;background:white;border-radius:0;color:#0f2846;letter-spacing:.02em;font-weight:600}
+.fw .fw-composite input[name=code]::placeholder{font-weight:400;letter-spacing:0;color:#667994}
+.fw .fw-mark small{margin:0;font-size:13px;line-height:1.4}
+.fw .fw-mark .fw-mark-ok{color:#006c57;font-weight:600}
+.fw .fw-mark .fw-mark-error{color:#b12a30}
+.fw .fw-composite:has(input[aria-invalid=true]){border-color:#bb3039}
+@media(max-width:440px){.fw .fw-prefix{padding:8px;gap:4px}.fw .fw-composite input[name=code]{padding:9px 7px}}

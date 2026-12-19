@@ -60,7 +60,7 @@
       BAD_INPUT:t('Проверьте введённые данные.','请核对填写的内容。'),
       AGENT_INVALID:t('Проверьте введённые данные.','请核对填写的内容。'),
       AGENT_FORBIDDEN:t('Нет доступа к этой операции.','没有该操作的权限。'),
-      AGENT_BAD_CODE:t('Введите номер от 1 до 999999 с префиксом вашей компании или без него.','请使用 1 到 999999 的数字，可带本货代的唛头前缀。'),
+      AGENT_BAD_CODE:t('Используйте латинские буквы и цифры после префикса ','后缀可用英文字母和数字，固定前缀为 ')+(ctx?.agentCode?ctx.agentCode+'-':''),
       AGENT_CONFLICT:t('Код или псевдоним уже занят. Проверьте карточку клиента.','唛头或别名已使用，请检查已有客户。'),
       AGENT_STATE:t('Статус изменился. Обновите список.','状态已变更，请刷新。'),
       AGENT_RATE:t('Укажите корректные курсы валют.','请核对换算汇率。'),
@@ -289,11 +289,54 @@ function line(title,sub,tools='',body=''){
       (general?'<div class="fw-actions">'+button('review',t('Проверить заявки','去审核申请'))+button('rotate',t('Заменить ссылку','重置注册链接'))+'</div>':
       '<div class="fw-actions">'+button('clients',titles().clients)+button('label',titles().label,arg)+'</div>'));
   }
+  const markPrefix=()=>ctx.agentCode+'-';
+  const suffixLimit=()=>24-markPrefix().length;
+  function scopedMark(value){
+    const prefix=markPrefix();
+    const normalized=String(value??'').normalize('NFKC').trim();
+    if(!/^[A-Za-z0-9-]*$/.test(normalized))throw Error('AGENT_BAD_CODE');
+    const raw=normalized.toUpperCase();
+    if(!raw)return '';
+    const suffix=raw.startsWith(prefix.toUpperCase())?raw.slice(prefix.length):raw;
+    if(!/^[A-Z0-9]+$/.test(suffix)||/^0+$/.test(suffix)||suffix.length>suffixLimit())throw Error('AGENT_BAD_CODE');
+    return prefix+(/^[0-9]+$/.test(suffix)?suffix.padStart(3,'0'):suffix);
+  }
+  const autoHint=()=>t('Пусто — номер назначится автоматически','留空自动分配编号');
+  function markField(){
+    const prefix=markPrefix();
+    return '<label class="fw-mark"><span>'+e(t('Код клиента','客户唛头'))+'</span>'+
+      '<span class="fw-composite"><span class="fw-prefix" title="'+e(t('Префикс экспедитора','货代固定前缀'))+'">'+
+      '<svg aria-hidden="true" width="14" height="16" viewBox="0 0 14 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="6.5" width="11" height="8" rx="2"/><path d="M4 6.5V4a3 3 0 0 1 6 0v2.5M7 9v3"/></svg>'+
+      '<b dir="ltr" data-fw-prefix>'+e(prefix)+'</b></span>'+
+      '<input type="text" name="code" inputmode="text" autocapitalize="characters" dir="ltr" autocomplete="off" spellcheck="false" aria-label="'+e(t('Код после ','客户后缀，前缀为 ')+prefix)+'" placeholder="'+e(t('Например, SA0001','例如 SA0001'))+'"></span>'+
+      '<small data-fw-mark aria-live="polite">'+e(autoHint())+'</small></label>';
+  }
+  function previewMark(input){
+    const hint=input.closest('.fw-mark').querySelector('[data-fw-mark]');
+    let mark;
+    try{
+      mark=scopedMark(input.value);
+      const raw=input.value.normalize('NFKC').trim().toUpperCase();
+      if(mark&&raw.startsWith(markPrefix().toUpperCase()))input.value=raw.slice(markPrefix().length);
+      else if(mark&&input.value!==raw){const pos=input.selectionStart;input.value=raw;if(pos!=null)input.setSelectionRange(pos,pos)}
+      hint.textContent=mark?t('Полный код · ','完整唛头 · ')+mark:autoHint();
+      input.setCustomValidity('');
+      input.removeAttribute('aria-invalid');
+      hint.className=mark?'fw-mark-ok':'';
+    }catch{
+      const issue=t('Только латинские буквы и цифры, до ','前缀已固定。后缀限 ')+suffixLimit()+t(' знаков. Пример: SA0001.',' 位英文字母或数字，例如 SA0001。');
+      hint.textContent=issue;
+      hint.className='fw-mark-error';
+      input.setCustomValidity(issue);
+      input.setAttribute('aria-invalid','true');
+    }
+    return mark;
+  }
   function clientFields(c=null,approval=false){
     const mode=!!c&&!approval;
-    return (!mode?field(t('Код (пусто — автоматически)','客户唛头（留空自动分配）'),'code','','maxlength="24" placeholder="'+e(ctx.agentCode)+'-001" spellcheck="false"'):'')+
+    return (!mode?markField():'')+
       (!approval?field(t('Имя или компания','客户名称'),'name',c?.name,'maxlength="80"'):'')+
-      field(t('Свой псевдоним','自定义别名'),'alias',c?.alias,'maxlength="32" placeholder="MS-001"')+
+      field(t('Псевдоним (не для входа)','客户别名（仅作备注）'),'alias',c?.alias,'maxlength="32" placeholder="'+e(t('Необязательно','选填'))+'"')+
       (!approval&&(!mode||c.status==='draft')?field(phoneLabel(),'contact',c?.contact,'type="tel" maxlength="24" placeholder="+7…"'):'');
   }
   function editClient(){
@@ -324,11 +367,11 @@ function line(title,sub,tools='',body=''){
   }
   function review(){
     return block(titles().review+' · '+applications().length,
-      txt('Прежде чем привязать карточку, проверьте личность и телефон клиента и введите полный код. Без кода будет создан новый клиент.','绑定已有档案前，请先核实客户身份和预留电话，再填写完整唛头。留空会创建新客户。')+
+      txt(t('Префикс закреплён за вами: ','固定使用你的货代前缀 ')+markPrefix()+t(' Введите свой код, например SA0001. Для привязки существующего профиля сверьте личность и телефон клиента.','，填写客户代码即可，例如 SA0001。绑定已有档案前，请核实客户身份和预留电话。'))+
       (applications().map(a=>{
         const same=clients().find(c=>c.status==='draft'&&c.contact&&c.contact===a.contact);
         return '<details class="fw-fold" '+(String(a.id)===arg||applications().length===1?'open':'')+'><summary>'+e([a.name,a.contact,fmtDate(a.created_at)].filter(Boolean).join(' · '))+'</summary>'+
-          (same?'<p>'+e(t('Найдена карточка с этим телефоном. Укажите код для привязки: ','找到同号待激活档案，如需绑定请填写唛头 ')+same.code)+'</p>':'')+
+          (same?'<p>'+e(t('Найдена карточка с этим телефоном: ','该电话已有待激活档案 ')+same.code+t(' · Введите номер ','，核实后填写后缀 ')+same.code.slice(markPrefix().length))+'</p>':'')+
           form('approve','<div class="fw-grid">'+clientFields(null,true)+'</div>',t('Одобрить и назначить код','审核通过并分配唛头'),a.id)+button('reject',t('Отклонить','拒绝申请'),a.id,'fw-danger')+'</details>';
       }).join('')||empty(t('Новых заявок пока нет.','暂无待审核申请。'))),action('invite',t('Пригласить клиента','邀请客户')));
   }
@@ -354,9 +397,10 @@ function line(title,sub,tools='',body=''){
   }
   function filePane(){
     return block(titles().file,txt('Первый лист XLSX или CSV UTF-8, до 100 строк. Столбцы: код, имя, псевдоним, телефон. Для номера используйте текстовый формат.','支持首个工作表 XLSX 或 UTF-8 CSV，每次最多 100 条。列顺序为唛头、名称、别名、电话。电话请设为文本格式。')+
+      txt(t('Префикс: ','固定前缀 ')+markPrefix()+t(' В первой колонке укажите номер или полный код с этим префиксом. Оставьте пустой для автоматического назначения.','。首列可填数字后缀或包含此前缀的完整唛头，留空自动分配。'))+
       txt('Сначала проверьте список. После импорта откройте «Клиенты» и выдайте каждому клиенту его личную ссылку.','先核对预览，再导入。导入后可在「我的客户」逐个生成激活链接。')+
       button('sample',t('Скачать шаблон','下载模板'))+'<label>'+e(t('Выбрать файл','选择文件'))+'<input type="file" data-fw-file accept=".xlsx,.csv,.tsv"></label>'+
-      (importRows.length?form('import','<div class="fw-preview">'+importRows.map(r=>line(r.code||t('Автоматически','自动分配'),[r.name,r.alias,r.contact].filter(Boolean).join(' · '))).join('')+'</div>',
+      (importRows.length?form('import','<div class="fw-preview">'+importRows.map(r=>line(r.code||markPrefix()+t('… (авто)','…（自动分配）'),[r.name,r.alias,r.contact].filter(Boolean).join(' · '))).join('')+'</div>',
         t('Импортировать: ','确认导入 ')+importRows.length):''));
   }
   async function parseFile(file){
@@ -369,10 +413,10 @@ function line(title,sub,tools='',body=''){
     return rows.map(([code='',name='',alias='',contact='',...extra])=>{
       if(extra.some(Boolean)||name.length>80||alias.length>32||contact.length>24)throw Error('FORMAT');
       if(code){
-        const raw=code.toUpperCase().startsWith(ctx.agentCode+'-')?code.slice(ctx.agentCode.length+1):code;
-        if(!/^[0-9]{1,6}$/.test(raw)||!+raw)throw Error('AGENT_BAD_CODE');
-        if(seen.has(+raw))throw Error('AGENT_CONFLICT');
-        seen.add(+raw);
+        code=scopedMark(code);
+        const raw=code.slice(markPrefix().length);
+        if(seen.has(raw))throw Error('AGENT_CONFLICT');
+        seen.add(raw);
       }
       return {code,name,alias,contact:contact.replace(/^'(?=\+)/,'')};
     });
@@ -731,10 +775,16 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
     if(writing)return;
     const key=f.dataset.fwForm,id=Number(f.dataset.fwId);
     const values=Object.fromEntries([...new FormData(f)].map(([k,v])=>[k,String(v).trim()]));
+    if(key==='create'||key==='approve'){
+      const input=f.querySelector('input[name="code"]');
+      if(!input)throw Error('AGENT_BAD_CODE');
+      values.code=previewMark(input);
+      if(values.code===undefined){input.focus();return}
+    }
     switch(key){
       case 'create':case 'edit':return post('clients',{...values,action:key,...(id?{id}:{})},'clients');
       case 'approve':
-        return confirmAction(t('Подтвердить регистрацию и предоставить доступ клиенту?','确认已核对电话并允许该客户登录？')+' '+(values.code||t('Новый код','自动分配新唛头')),
+        return confirmAction(t('Подтвердить регистрацию и предоставить доступ клиенту?','确认已核对电话并允许该客户登录？')+' '+(values.code||markPrefix()+t('… (авто)','…（自动分配）')),
           ()=>post('decide',{...values,id,action:'approve'},'review',r=>t('Подтверждено. Код для входа: ','审核通过，客户登录唛头为 ')+r.client.code));
       case 'import':return post('clients',{action:'import',rows:importRows},'clients',r=>t('Создано карточек: ','已建档 ')+r.clients.length);
       case 'settings':return post('settings',{...values,logo:brandLogo},'settings');
@@ -819,6 +869,7 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
   });
   root.addEventListener('input',ev=>{
     const el=ev.target;
+    if(el.name==='code'&&el.closest('.fw-mark')&&!ev.isComposing)previewMark(el);
     if(child()&&el.name==='tracking')draft=el.value;
     if(el.hasAttribute('data-fw-filter')){
       filter=el.value;
@@ -828,6 +879,7 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
     }
     if(el.form?.dataset.fwForm==='bill')updatePrice(el.form);
   });
+  root.addEventListener('compositionend',ev=>{if(ev.target.name==='code'&&ev.target.closest('.fw-mark'))previewMark(ev.target)});
   root.addEventListener('change',ev=>change(ev.target).catch(err=>notice(errorText(err),true)));
   root.addEventListener('submit',ev=>{
     ev.preventDefault();ev.stopPropagation();
