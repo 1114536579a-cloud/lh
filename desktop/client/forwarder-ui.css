@@ -135,3 +135,14 @@ body[data-portal=client] #packageRows button.remove-parcel{display:inline-flex!i
   .fw :is(input,select,textarea){font-size:16px}
   .fw .fw-select-tools button{padding:9px}
 }
+
+.fw [data-fw-act=claims] .fw-count{background:#bd321d;color:white}
+.fw .fw-extra-alert{border:1px solid #f4ce90;background:#fff8eb;border-radius:14px;padding:5px 12px;margin:14px 0;color:#884006}
+.fw .fw-extra-rows{margin:0 0 16px}
+.fw .fw-extra-rows h4{margin:14px 0 0;padding:10px;background:#eef3ff;color:#204589;border-radius:8px;overflow-wrap:anywhere}
+.fw .fw-extra-row{display:flex;align-items:center;gap:12px;min-width:0;cursor:pointer;padding:12px 8px;border-bottom:1px solid #e4ebf4;overflow-wrap:anywhere}
+.fw .fw-extra-row:has(input:checked){background:#eaf9f5}
+.fw .fw-extra-row input[type=checkbox]{flex:0 0 22px;width:22px;height:22px;min-height:0;padding:0;margin:0;accent-color:#0f766e}
+.fw .fw-extra-row small{display:block;font-weight:400;margin-top:4px}
+.fw .fw-markqr{width:135px;max-width:100%;margin:6px auto}
+.fw .fw-markqr svg{width:100%;height:auto;display:block}

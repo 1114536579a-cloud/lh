@@ -29,7 +29,7 @@
   const form=(name,body,cta,id='')=>'<form data-fw-form="'+name+'" data-fw-id="'+e(id)+'">'+body+'<button class="fw-btn fw-primary" type="submit">'+e(cta)+'</button></form>';
   const fmt=(v,def='—')=> e(v||def);
   const titles=()=>({
-    home:t('Обзор','工作台'),clients:t('Клиенты','我的客户'),review:t('Регистрации','开户审核'),
+    claims:t('Без клиента','待认领'),home:t('Обзор','工作台'),clients:t('Клиенты','我的客户'),review:t('Регистрации','开户审核'),
     parcels:t('Склад','管理仓'),requests:t('Заявки','发货申请'),tickets:t('Партии','货号记录'),
     finance:t('Учёт','内部账本'),settings:t('Компания','公司设置'),logs:t('Журнал','操作日志'),
     create:t('Открыть аккаунт','直接开户'),invite:t('Пригласить клиента','邀请注册'),edit:t('Карточка клиента','客户资料'),
@@ -106,10 +106,11 @@
   const selectedParcels=()=>[...selected].map(id=>selectedRows.get(id)).filter(Boolean);
   const pendingCount=()=>work?.summary?.pending??pending().length;
   const markedRequests=()=>[...chosenRequests].map(id=>requestRows.get(id)).filter(Boolean);
-  const sectionFor=()=>child()?'parcels':['parcels','tickets','requests','finance','bill'].includes(view)?view:'overview';
-  const remoteList=()=>!work?.offline&&['parcels','tickets','requests'].includes(sectionFor());
+  const sectionFor=()=>child()?'parcels':['claims','parcels','tickets','requests','finance','bill'].includes(view)?view:'overview';
+  const remoteList=()=>!work?.offline&&['claims','parcels','tickets','requests'].includes(sectionFor());
   const bodyFor=(summary=false)=>{
     const section=sectionFor(),args={section,offset,summary:summary&&!child()};
+    if(section==='claims')args.q=filter.trim();
     if(section==='parcels'){
       args.q=filter.trim();
       args.status=child()?clientFilter:stateFilter;
@@ -306,7 +307,7 @@
       nav.hidden=false;entry.hidden=true;entry.replaceChildren();
       branding();render();if(!root.hidden)title();return;
     }
-    const alerts=agent()?applications().length+pendingCount():0;
+    const alerts=agent()?applications().length+pendingCount()+(work?.summary?.unclaimed||0):0;
     nav.querySelector('span').textContent=t('Мои клиенты','货代管理')+(alerts?' · '+alerts:'');
     nav.hidden=false;
     entry.hidden=false;
@@ -360,7 +361,7 @@
     filter='';clientFilter='';month='';stateFilter='';offset=0;
     if(name!=='access')contactLink='';
     if(name!=='file')importRows=[];
-    arg=String(id||'');view=name;
+    arg=String(id||'');view=name;if(name==='claims')filter=arg;
     if(name==='parcels'){
       clientFilter=id==='ready'?'':String(id||'');
       stateFilter=id==='ready'?'ready':state;
@@ -368,7 +369,7 @@
     const paged=sectionFor()!=='overview';
     if(paged)work={summary:work?.summary};
     host.show();render();title();
-    if(paged)void fetchWork(name==='parcels');
+    if(paged)void fetchWork(name==='parcels'||name==='claims');
     else if(['home','clients','review'].includes(name))void sync(host.user,true);
     window.scrollTo(0,0);
   }
@@ -380,9 +381,9 @@
   }
   function tabs(){
     const group={edit:'clients',access:'clients',create:'clients',file:'clients',invite:'review',label:'clients',register:'parcels',bill:'finance'};
-    const list=['home','clients','review','parcels',...(work?.summary?.requests||requests().length?['requests']:[]),'tickets','finance','settings','logs'];
+    const list=['home','clients','review','parcels',...(work?.summary?.requests||requests().length?['requests']:[]),'claims','tickets','finance','settings','logs'];
     return '<div class="fw-tabs" role="navigation">'+list.map(key=>{
-      const n=key==='review'?applications().length:key==='requests'?pendingCount():0;
+      const n=key==='claims'?work?.summary?.unclaimed||0:key==='review'?applications().length:key==='requests'?pendingCount():0;
       return '<button type="button" data-fw-act="'+key+'" '+(key===(group[view]||view)?'aria-current="page"':'')+'>'+e(titles()[key])+(n?count(n):'')+'</button>';
     }).join('')+'</div>';
   }
@@ -394,6 +395,7 @@
       txt('Здесь видны ваши посылки и все номера, внесённые клиентами. После приёмки выберите посылки и передайте заявку на склад.','这里汇总你和客户登记的单号。仓库签收后，点「可发货」勾选单号，提交给仓库。')+
       '<div class="fw-actions">'+action('create',titles().create)+button('clients',titles().clients+' · '+clients().length)+button('register',titles().register)+'</div></div>'+
       '<div class="fw-tiles">'+kpis.map(([key,n,label])=>'<button type="button" data-fw-act="'+key+'"><b>'+e(n??'—')+'</b><span>'+e(label)+'</span></button>').join('')+'</div>'+
+      (sum?.unclaimed?'<div class="fw-extra-alert">'+line(t('Распределить после отправки','出库后待认领')+' · '+sum.unclaimed,t('Эти посылки уже отправлены. Укажите, кому они принадлежат.','货物已出库，请核对单号并指定所属客户。'),action('claims',titles().claims))+'</div>':'')+
       (sum?.own?line(t('Посылки на ваш код','主唛头可分配')+' · '+sum.own,ctx.agentCode,button('parcels',t('Распределить','分配给客户'),'own')):'')+
       (applications().length?block(t('Новые заявки','待审核的开户申请'),applications().slice(0,3).map(a=>line(a.name||a.contact,a.contact+' · '+fmtDate(a.created_at),button('review',t('Проверить','审核'),a.id))).join(''),button('review',t('Все заявки','全部申请'))):'')+
       block(t('Как добавить клиента','如何给客户开户'),txt('Откройте аккаунт и отправьте клиенту личную ссылку. Он сам задаст пароль и сможет добавлять трек-номера. Одобрять его повторно не нужно.','点「直接开户」生成唛头，把专属链接发给客户。客户自行设置密码后即可登录、添加单号，无需再次审核。')+
@@ -538,8 +540,8 @@
   }
   function printLabel(){
     const c=client(arg);if(!c)return empty();
-    return block(titles().label,'<div class="fw-label fw-print"><strong>'+e(ctx.brand||ctx.agentCode)+'</strong>'+window.CargoCodes.barcode(c.code)+'<h2>'+e(c.code)+'</h2>'+
-      (c.alias?caption(c.alias):'')+'</div><div class="fw-actions">'+action('print',t('Печать','打印标签'))+button('clients',titles().clients)+'</div>');
+    return block(titles().label,'<div class="fw-label fw-print"><strong>'+e(ctx.brand||ctx.agentCode)+'</strong>'+window.CargoCodes.barcode(c.code)+'<div class="fw-markqr">'+window.CargoCodes.invite('LHFX1-'+c.code)+'</div><h2>'+e(c.code)+'</h2>'+
+      (c.alias?caption(c.alias):'')+caption(t('Сканируйте код перед дополнительными посылками. Для сброса отсканируйте основной код ','先扫此唛头，再扫该客户的额外包裹。扫主唛头恢复待认领模式 ')+ctx.agentCode)+'</div><div class="fw-actions">'+action('print',t('Печать','打印标签'))+button('clients',titles().clients)+'</div>');
   }
   function parseCsv(s){
     const sep=s.split(/\r?\n/,1)[0].includes('\t')?'\t':s.split(/\r?\n/,1)[0].includes(';')?';':',';
@@ -607,8 +609,25 @@
       '<label>'+e(t('По одному трек-номеру на строку, до 100','每行一个单号，最多 100 条'))+'<textarea name="tracking" required rows="8" maxlength="8100"></textarea></label>',t('Добавить номера','确认添加'),arg));
   }
 
-function contents(items){
-    return '<div class="fw-lines">'+items.map(p=>line(p.tracking_number,[p.customer_code,weight(p.weight_kg),p.scanned_at?fmtDate(p.scanned_at):''].filter(Boolean).join(' · '),status(p.status))).join('')+'</div>';
+function claims(){
+    const rows=work?.extras||[],total=work?.paging?.section==='claims'?work.paging.total:0;
+    const lead=txt('Эти посылки уже отправлены. Сверьте трек-номера и выберите получателя. Повторной отправки не будет.','这些快件已经出库。核对单号后分配给客户，原货号和出库时间保持不变。');
+    let last=0;
+    const choices=rows.map(p=>{
+      const header=last===p.shipment_id?'':'<h4>'+e(p.ticket_number)+'</h4>';last=p.shipment_id;
+      return header+'<label class="fw-extra-row"><input data-extra-pick type="checkbox" value="'+Number(p.id)+'"><span><strong>'+e(p.tracking_number)+'</strong>'+caption(fmtDate(p.scanned_at)+(p.weight_kg!=null?' · '+weight(p.weight_kg):''))+'</span></label>';
+    }).join('');
+    const controls='<div class="fw-head">'+button('extraAll',t('Вся страница','全选本页'))+'<strong data-extra-total aria-live="polite">'+e(t('Выбрано ','已选 '))+'0 / '+rows.length+'</strong></div>';
+    const dest=select(t('Получатель','分配给'),'customerId',listOpt('')+opt(host.user.id,ctx.agentCode+t(' · Оставить себе',' · 留在主唛头'),''),'required');
+    return block(titles().claims+' · '+total,lead+search(t('Номер партии или трек-номер','搜索货号或快递单号'),filter?button('claims',t('Все партии','全部货号')):'')+pageControls()+
+      (rows.length?form('extras',controls+'<div class="fw-extra-rows">'+choices+'</div>'+dest,t('Распределить','确认分配')):empty(filter?t('Ничего не найдено.','没有找到匹配的单号。'):t('Все отправленные посылки распределены.','所有已出库快件均已分配。')))+pageControls());
+  }
+  function extraTotal(){
+    const all=root.querySelectorAll('[data-extra-pick]'),p=root.querySelector('[data-extra-total]');
+    if(p)p.textContent=t('Выбрано ','已选 ')+Array.from(all).filter(el=>el.checked).length+' / '+all.length;
+  }
+  function contents(items){
+    return '<div class="fw-lines">'+items.map(p=>line(p.tracking_number,[p.extra_decision==="pending"?titles().claims:p.customer_code,weight(p.weight_kg),p.scanned_at?fmtDate(p.scanned_at):''].filter(Boolean).join(' · '),status(p.status))).join('')+'</div>';
   }
   function requestList(){
     const chosen=markedRequests();
@@ -632,9 +651,11 @@ function contents(items){
       (arg?button('tickets',t('Все партии','全部货号')):'')+pageControls()+
       (list.map(s=>{
         const ids=[...new Set(s.items.map(p=>+p.customer_id))].filter(id=>client(id));
+        const left=s.items.filter(p=>p.extra_decision==='pending').length;
+        const manage=agent()&&left?action('claims',titles().claims+' · '+left,s.ticket_number):'';
         const actions=agent()&&s.ticket_number&&s.status!=='cancelled'?ids.map(id=>button('bill',(billFor(s.id,id)?t('Изменить счёт ','编辑账单 '):t('Учёт · ','内部记账  '))+client(id).code,s.id+'-'+id)).join(''):'';
         return '<details class="fw-fold" '+(String(s.id)===arg?'open':'')+'><summary>'+status(s.status)+' '+e(ticket(s))+' · '+fmtDate(s.created_at)+' · '+e(t('Отправлено ','已出库 '))+s.items.filter(p=>p.scanned_at).length+'/'+s.items.length+'</summary>'+
-          contents(s.items)+'<div class="fw-actions">'+actions+button('exportTicket',t('Скачать список','下载清单'),s.id)+'</div></details>';
+          contents(s.items)+'<div class="fw-actions">'+manage+actions+button('exportTicket',t('Скачать список','下载清单'),s.id)+'</div></details>';
       }).join('')||empty())+pageControls());
   }
   function billForm(){
@@ -713,6 +734,7 @@ function contents(items){
   }
   function logs(){
     const labels={
+      'extra.label':t('Сканирование маркировки','扫码指定客户'),'extra.pending':t('К распределению','出库待认领'),'extra.match':t('Совпадение трек-номера','补填自动匹配'),'extra.agent':t('Назначен клиент','出库后分配'),'extra.self':t('Оставлено себе','保留主唛头'),
       'agent.enable':t('Доступ открыт','启用货代'),'agent.disable':t('Доступ закрыт','停用货代'),'agent.settings':t('Настройки обновлены','更新设置'),
       'agent.invite':t('Ссылка заменена','更新注册链接'),'client.create':t('Создан клиент','建档'),'client.activateLink':t('Новая ссылка активации','更新激活链接'),
       'client.activate':t('Клиент активирован','激活账号'),'client.edit':t('Изменена карточка','修改客户资料'),'client.disable':t('Клиент отключён','停用客户'),
@@ -726,7 +748,7 @@ function contents(items){
       let desc=String(r.detail||'');
       if(desc.startsWith('{'))try{
         const x=JSON.parse(desc);
-        desc=[client(x.child)?.code,x.shipment?ticket(findTicket(x.shipment)):'',x.count,
+        desc=[client(x.child)?.code,x.ticket,x.shipment?ticket(findTicket(x.shipment)):'',x.count,
           Array.isArray(x.ids)?x.ids.map(id=>['assign','photos','request'].includes(r.action)?packages().find(p=>+p.id===+id)?.tracking_number||'#'+id:'#'+id).join(', '):'',
           typeof x.visible==='boolean'?(x.visible?t('Открыто','公开'):t('Скрыто','隐藏')):''].filter(Boolean).join(' · ');
       }catch{desc=''}
@@ -748,7 +770,7 @@ function simple(){
     const body=work?search(t('Поиск по номеру','搜索快递单号'),selectBox)+pageControls()+
       (list.map(p=>line(p.tracking_number,[
           p.received_at?t('Принято ','入库 ')+fmtDate(p.received_at):'',
-          p.dispatched_at?t('Отправлено ','出库 ')+fmtDate(p.dispatched_at):''
+          p.ticket_number?t('Партия ','货号 ')+p.ticket_number:'',p.dispatched_at?t('Отправлено ','出库 ')+fmtDate(p.dispatched_at):''
         ].filter(Boolean).join(' · ')||t('Ожидает приёмки','等待仓库签收'),status(p.status)+(window.parcelCheck?.badge(p)||'')+((p.inspection_requested||Number(p.photo_count)>0)&&!work.offline?button('qcDetail',p.inspection_requested?t('Проверка и фото','验货照片'):t('Фото посылки','货件照片'),p.id):'')+
         (!work.offline&&!p.received_at&&['submitted','in_transit'].includes(p.status)?button('deleteNumber',t('Удалить','删除单号'),p.id,'fw-danger'):''))).join('')||
           empty(filter||clientFilter?t('Совпадений нет.','没有匹配的单号。'):t('Добавьте трек-номер выше, чтобы следить за посылкой.','在上方填写单号，随后可在此查看状态。')))+
@@ -760,14 +782,14 @@ function simple(){
   let draft='';
   const ready=p=>p.ready==null?p.received_at&&['received','inspection'].includes(p.status)&&!queued(p.id):!!p.ready;
 
-const pages={home,clients:clientList,review,edit:editClient,create:editClient,invite:invitation,access:invitation,file:filePane,label:printLabel,
+const pages={home,claims,clients:clientList,review,edit:editClient,create:editClient,invite:invitation,access:invitation,file:filePane,label:printLabel,
     parcels,register,requests:requestList,tickets:ticketList,finance,bill:billForm,settings,logs};
   function render(){
     if(!enabled())return;
     root.dataset.guideView=child()?'child':view;
     if(child()){root.innerHTML=simple();restoreChecks();return}
     if(view==='settings'&&!draftFields.has('settings:'))brandLogo=ctx.logo||'';
-    const needsWork=['parcels','requests','tickets','finance','bill'].includes(view);
+    const needsWork=['claims','parcels','requests','tickets','finance','bill'].includes(view);
     const body=!work&&needsWork?empty(t('Обновите данные, чтобы открыть список.','请刷新以获取完整清单。'))+button('reload',t('Обновить','刷新')):pages[view]();
     root.innerHTML=tabs()+'<div id="fwNotice" role="status" hidden></div>'+body;
     restoreDrafts();restoreChecks();
@@ -800,6 +822,7 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
       if(seq!==revision)return;
       if(path==='childAdd'){draft='';qcDraft.clear()}if(path==='submit')qcDraft.clear();
       if(path==='dispatch'&&body.requestIds){chosenRequests.clear();requestRows.clear();draftFields.delete('dispatch:')}
+      if(path==='assign'&&body.outbound)draftFields.delete('extras:');
       if(path==='assign'||path==='dispatch'&&body.packageIds)clearSelection();
       if(path==='submit')draftFields.delete('register:'+arg);
       if(path==='clients'&&['edit','create'].includes(body.action))draftFields.delete(body.action+':'+(body.id||''));
@@ -926,6 +949,10 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
         return confirmAction(t('Отклонить заявки: ','确认拒绝申请数 ')+requestIds.length+'?',()=>post('dispatch',{requestIds,action:'decline'},'requests'));
       }
       case 'detail':return host.detail(+id);
+      case 'extraAll':{
+        const all=Array.from(root.querySelectorAll('[data-extra-pick]')),check=all.some(p=>!p.checked);
+        all.forEach(p=>p.checked=check);return extraTotal();
+      }
       case 'clear':clearSelection();return updateList();
       case 'unpick':selected.delete(+id);selectedRows.delete(+id);return updateList();
       case 'clearRequests':chosenRequests.clear();requestRows.clear();return updateList();
@@ -978,13 +1005,21 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
         if(!customerId)throw Error('ACCOUNT');
         return confirmAction(t('Передать посылки клиенту ','确认分配给 ')+customerName(customerId)+' · '+packageIds.length+'?',()=>post('assign',{customerId,packageIds},'parcels'));
       }
+      case 'extras':{
+        const packageIds=Array.from(f.querySelectorAll('[data-extra-pick]:checked'),p=>Number(p.value)),customerId=Number(values.customerId);
+        if(!packageIds.length)return notice(t('Отметьте посылки.','请先勾选快件。'),true);
+        if(root.dataset.fwLoading||!customerId)return;
+        const to=customerId===+host.user.id?ctx.agentCode:customerName(customerId);
+        return confirmAction(packageIds.length+t(' шт. → ',' 件 → ')+to+t('. Получатель увидит эти посылки. Изменить выбор после подтверждения нельзя.','。确认后对方可查看这些快件，无法再次分配。'),
+          ()=>post('assign',{outbound:true,packageIds,customerId},'claims',r=>t('Распределено: ','已分配 ')+r.count));
+      }
       case 'childAdd':case 'register':{
         const trackingNumbers=[...new Set(values.tracking.toUpperCase().split(/[\s,;，；、]+/).filter(Boolean))];
         if(key==='register'&&!+values.customerId)throw Error('ACCOUNT');
         if(trackingNumbers.length>100)throw Error('AGENT_TOO_MANY');
         if(!trackingNumbers.length||trackingNumbers.some(n=>n.length<5||n.length>80))throw Error('AGENT_INVALID');
         return post(key==='childAdd'?'childAdd':'submit',{trackingNumbers,...window.parcelCheck?.payload(f),...(key==='register'?{customerId:+values.customerId}:{})},key==='childAdd'?'simple':'parcels',r=>t('Добавлено: ','新增 ')+(r.added?.length||0)+' · '+
-          t('Дубликатов: ','重复 ')+(r.duplicates?.length||0)+' · '+t('Со склада: ','已到仓 ')+(r.matchedCount||0));
+          t('Дубликатов: ','重复 ')+(r.duplicates?.length||0)+' · '+t('Со склада: ','已到仓 ')+(r.matchedCount||0)+(r.added?.some(p=>p.matchedOutbound)?' · '+t('Уже отправлено: ','匹配已出库 ')+r.added.filter(p=>p.matchedOutbound).length:''));
       }
       case 'direct':{
         const packageIds=picked(),ps=selectedParcels();
@@ -1038,6 +1073,7 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
       }finally{if(submitButton)submitButton.disabled=false}
       return;
     }
+    if(el.hasAttribute('data-extra-pick'))return extraTotal();
     editDraft(el);
     if(el.hasAttribute('data-fw-client')){clientFilter=el.value;if(view==='parcels'&&clientFilter==='own')stateFilter='';return remoteList()?query():updateList()}
     if(el.hasAttribute('data-fw-status')){stateFilter=el.value;if(clientFilter==='own'&&stateFilter&&!['received','inspection','ready'].includes(stateFilter))clientFilter='';return query()}
