@@ -108,3 +108,30 @@ body[data-portal=client] #packageRows button.remove-parcel{display:inline-flex!i
 @media(prefers-reduced-motion:reduce){.fw[data-fw-loading] .fw-card .fw-head:after{animation:none}}
 @media(max-width:850px){.fw .fw-search:has([data-fw-status]){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fw .fw-search:has([data-fw-status]) input{grid-column:1/-1}.fw .fw-search select{max-width:100%}}
 @media(max-width:440px){.fw .fw-pager{gap:4px}.fw .fw-pager button{min-width:31px;min-height:43px;padding:6px;font-size:12px}.fw .fw-pager span{font-size:12px}}
+
+.fw .fw-start{display:grid;gap:14px}
+.fw :is(.fw-start,.fw-simple)>p{color:#e7f2ff;line-height:1.6}
+.fw .fw-simple>p{margin:8px 0 14px}
+.fw .fw-start .fw-primary{background:#50e2c5;color:#082d42;border-color:#50e2c5}
+.fw .fw-tiles [data-fw-act=ready]{border-color:#75cbbe;background:#effcf9}
+.fw .fw-tiles [data-fw-act=ready] :is(b,span){color:#075d52}
+.fw .fw-tiles [data-fw-act=awaiting] b{color:#8c5000}
+.fw .fw-tiles+.fw-row{margin:0 0 14px}
+.fw form[data-fw-form=create]{max-width:620px}
+.fw .fw-options summary{color:#19579d}
+.fw .fw-options[open] summary{margin-bottom:8px}
+.fw .fw-send form[data-fw-form=direct]{display:flex;align-items:flex-end;flex-wrap:wrap}
+.fw .fw-send form label{flex:1 1 200px}
+.fw .fw-item:has(input:checked){border-color:#a9d4f3;background:#f3f9ff;border-radius:8px}
+.fw .fw-review-pick{display:flex;justify-content:center}
+.fw .fw-item,.fw .fw-send{scroll-margin-block:94px}
+@media(max-width:760px){.fw .fw-review-pick{position:sticky;bottom:calc(77px + env(safe-area-inset-bottom));z-index:2;pointer-events:none}
+.fw .fw-review-pick button{box-shadow:0 4px 16px #113f7228;pointer-events:auto}}
+
+.fw .fw-item input:disabled{cursor:not-allowed}
+@media(max-width:640px){
+  .fw :is(.fw-start,.fw-send,.fw-options,form[data-fw-form=create]) button:not([data-fw-act=reload]){flex:1 1 auto}
+  .fw form[data-fw-form=create]>button,.fw .fw-send form>button{width:100%}
+  .fw :is(input,select,textarea){font-size:16px}
+  .fw .fw-select-tools button{padding:9px}
+}
