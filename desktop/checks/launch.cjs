@@ -16,9 +16,11 @@ const { _electron:electron }=require('playwright-core');
     await page.locator('button[data-dialog=applyDialog]').click();
     await page.locator('#applyForm input[type=tel]').waitFor();
     assert.equal(await page.locator('#applyForm input[type=tel]').isEnabled(),true);
+    await page.locator('#applyForm [name=recovery][required]').waitFor();
     await page.evaluate(()=>document.getElementById('applyDialog').close());
     await page.locator('button[data-dialog=recoverDialog]').click();
+    await page.locator('#recoverForm [name=recovery][required]').waitFor();
     await page.locator('#phoneRecover').waitFor();
-    console.log('PASS packaged launch, login, phone registration, recovery');
+    console.log('PASS packaged launch, login, phone + mandatory secret phrase, recovery, support');
   } finally {await app.close();}
 })().catch(err=>{console.error(err.message.slice(0,750));process.exitCode=1});

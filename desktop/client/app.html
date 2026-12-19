@@ -161,11 +161,8 @@
       <label><span data-t="password">Пароль</span><input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="applyPasswordHelp"></label>
       <small class="muted" id="applyPasswordHelp" data-t="passwordHelp">Не менее 8 символов, включая буквы и цифры.</small>
       <label class="check"><input id="showApplyPassword" type="checkbox"><span data-t="showPassword">Показать пароль</span></label>
-      <details>
-        <summary data-t="optionalRecovery">Настроить восстановление пароля (необязательно)</summary>
-        <label><span data-t="recovery">Секретная фраза для восстановления</span><input name="recovery" type="password" minlength="6" maxlength="120" autocomplete="off"></label>
-        <p class="muted hint" data-t="recoveryHint">Запомните фразу. Она понадобится, если вы забудете пароль.</p>
-      </details>
+      <label><span data-t="recovery">Секретная фраза для восстановления</span><input name="recovery" type="password" required minlength="6" maxlength="160" autocomplete="off"></label>
+      <small class="muted" data-t="recoveryHint"></small>
       <button class="btn primary" data-t="submitApplication">Подать заявку</button><p id="applyMsg" class="feedback" role="status"></p>
     </form>
   </section></dialog>
@@ -173,24 +170,25 @@
   <dialog id="recoverDialog"><section class="dialog-card"><button type="button" class="close" data-close data-label="close">×</button>
     <h2 data-t="recoverTitle">Восстановление пароля</h2>
     <p class="muted" data-t="phoneRecoverHelp"></p>
-    <button class="btn primary" type="button" id="phoneRecover" data-t="phoneRecover"></button>
-    <p id="phoneMsg" class="feedback" role="status"></p>
-    <details><summary data-t="phraseRecover"></summary>
     <form id="recoverForm">
       <label><span data-t="customerCode">Номер клиента</span><input name="code" required maxlength="32" autocomplete="username"></label>
-      <label><span data-t="recovery">Секретная фраза для восстановления</span><input name="recovery" type="password" required minlength="6" maxlength="120" autocomplete="off"></label>
+      <label><span data-t="recovery">Секретная фраза для восстановления</span><input name="recovery" type="password" required minlength="6" maxlength="160" autocomplete="off"></label>
       <label><span data-t="newPassword">Новый пароль</span><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
       <label><span data-t="repeatPassword">Повторите пароль</span><input name="confirmPassword" type="password" required minlength="8" autocomplete="new-password"></label>
       <button class="btn primary" data-t="changePassword">Изменить пароль</button><p id="recoverMsg" class="feedback" role="status"></p>
-    </form></details>
+    </form>
+    <button class="text-button" type="button" id="phoneRecover" data-t="phoneRecover"></button>
+    <p id="phoneMsg" class="feedback" role="status"></p>
   </section></dialog>
 
   <dialog id="changeDialog"><section class="dialog-card"><button type="button" class="close" data-close data-label="close">×</button>
     <h2 data-t="changePassword">Изменить пароль</h2>
     <form id="changeForm">
+      <p class="muted" hidden id="temporaryNote" data-t="temporaryPassword"></p>
       <label><span data-t="currentPassword">Текущий пароль</span><input name="currentPassword" type="password" required autocomplete="current-password"></label>
       <label><span data-t="newPassword">Новый пароль</span><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
       <label><span data-t="repeatPassword">Повторите пароль</span><input name="confirmPassword" type="password" required minlength="8" autocomplete="new-password"></label>
+      <label id="replacePhrase" hidden><span data-t="recovery"></span><input name="recovery" type="password" minlength="6" maxlength="160" autocomplete="off" disabled><small class="muted" data-t="recoveryHint"></small></label>
       <button class="btn primary" data-write data-t="changePassword">Изменить пароль</button><p id="changeMsg" class="feedback" role="status"></p>
     </form>
   </section></dialog>
@@ -199,7 +197,7 @@
     <h2 data-t="setRecovery">Настроить восстановление</h2>
     <form id="setRecoveryForm">
       <label><span data-t="currentPassword">Текущий пароль</span><input name="currentPassword" type="password" required autocomplete="current-password"></label>
-      <label><span data-t="recovery">Секретная фраза для восстановления</span><input name="recovery" type="password" required minlength="6" maxlength="120" autocomplete="off"></label>
+      <label><span data-t="recovery">Секретная фраза для восстановления</span><input name="recovery" type="password" required minlength="6" maxlength="160" autocomplete="off"></label>
       <p class="muted hint" data-t="recoveryHint">Запомните фразу.</p>
       <button class="btn primary" data-write data-t="save">Сохранить</button><p id="setRecoveryMsg" class="feedback" role="status"></p>
     </form>

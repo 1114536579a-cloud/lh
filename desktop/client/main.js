@@ -411,7 +411,7 @@ function bindHandlers() {
   }, false);
   handle('phone:recover', language => {
     if (poolReview) throw new ApiError(403);
-    return shell.openExternal('https://www.lihui-cargo.ru/app-login?recover=phone&lang=' + (language === 'zh' ? 'zh' : 'ru'));
+    return shell.openExternal('https://t.me/cargo1226');
   }, false);
   handle('payment:contact', () => {
     if (poolReview) throw new ApiError(403);
@@ -484,7 +484,7 @@ async function rememberedLogin(input){
  if(!credentials.password)throw Error('LOGIN_REQUIRED');
  try{
   const response=await verifyCustomer(await api('login',{method:'POST',body:credentials}));
-  vault.save(code,credentials.password,input.choice);
+  if(response.user.resetRequired)vault.clear();else vault.save(code,credentials.password,input.choice);
   return response;
  }catch(error){if(input.useSaved&&error.status===401)vault.clear();throw error}
 }

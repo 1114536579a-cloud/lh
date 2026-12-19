@@ -76,15 +76,13 @@ const copy = {
   requestedCodeExample: ['Например, LH110.', '填写示例：LH110。'],
   requestedCodeInvalid: ['Укажите код в формате LH110 или LH-110.', '请输入类似 LH110 或 LH-110 的客户代码。'],
   passwordHelp: ['Не менее 8 символов, включая буквы и цифры.', '至少 8 个字符，包含字母和数字。'],
-  optionalRecovery: ['Настроить восстановление пароля (необязательно)', '设置找回密码信息（选填）'],
   contact: ['Телефон с кодом страны', '手机号码（含国家区号）'],
-  phoneHelp: ['Укажите номер, по которому можно связаться с вами для восстановления доступа.', '请填写能接听回拨的手机号，以便找回密码。'],
+  phoneHelp: ['Укажите номер, по которому склад сможет связаться с вами.', '请填写仓库可以联系到您的号码。'],
   phoneInvalid: ['Введите + и номер с кодом страны, например +7 999 123-45-67.', '请以 + 和国家区号开头，例如 +86 138 0000 0000。'],
   phonePlaceholder: ['+7 999 123-45-67', '+86 138 0000 0000'],
-  phoneRecover: ['Восстановить на сайте', '打开网站找回密码'],
-  phoneRecoverHelp: ['На сайте можно запросить звонок на указанный при регистрации номер или код в привязанном Telegram.', '在网站上申请回拨注册手机号，或通过已绑定的 Telegram 获取验证码。'],
-  phraseRecover: ['Использовать секретную фразу', '使用预留的验证短语'],
-  phoneOpened: ['Завершите восстановление в браузере и войдите с новым паролем.', '请在浏览器中完成重置，再用新密码登录。'],
+  phoneRecover: ['Забыли фразу? Свяжитесь со складом', '忘了预留短语？联系仓库'],
+  phoneRecoverHelp: ['Введите код клиента и секретную фразу, указанную при регистрации.', '请输入客户代码和注册时设置的预留短语。'],
+  phoneOpened: ['Сообщите сотруднику свой код клиента. Не отправляйте пароль или секретную фразу.', '请向仓库提供唛头，不要发送原密码或短语。'],
   openError: ['Не удалось открыть ссылку. Попробуйте ещё раз.', '链接打开失败，请重试。'],
   tickets: ['Счета', '货号账单'],
   messages: ['Уведомления', '消息中心'],
@@ -99,7 +97,10 @@ const copy = {
   goods: ['Описание товара', '货物说明'],
   repeatPassword: ['Повторите пароль', '确认密码'],
   recovery: ['Секретная фраза для восстановления', '找回密码的验证短语'],
-  recoveryHint: ['Запомните фразу. Она понадобится, если вы забудете пароль.', '请记住这段短语，忘记密码时用于验证。'],
+  recoveryHint: ['Не менее 6 символов. Сохраните фразу отдельно от пароля. Не используйте телефон, код клиента или пароль.', '至少 6 个字符，请和密码分开保管。不能使用手机号、唛头或密码。'],
+  invalidPhrase: ['Не используйте пароль, телефон, код клиента или простые повторы в качестве фразы.', '请更换预留短语，不能使用密码、手机号、唛头或简单重复的字符。'],
+  differentPw: ['Новый пароль должен отличаться от текущего.', '新密码不能与原密码相同。'],
+  retryRecovery: ['Слишком много попыток восстановления. Попробуйте позже.', '找回密码尝试次数过多，请稍后再试或联系仓库。'],
   submitApplication: ['Подать заявку', '提交开户申请'],
   applyDone: ['Заявка принята. После одобрения войдите со своим кодом и паролем.', '申请已提交。审核通过后，用客户代码和刚设置的密码登录。'],
   codeInUse: ['Код уже зарегистрирован или ожидает проверки.', '此客户代码已注册或正在等待审核。'],
@@ -274,6 +275,10 @@ const copy = {
 };
 
 const serverErrors = new Map([
+  ['Слишком много попыток восстановления. Попробуйте позже.', 'retryRecovery'],
+  ['Выберите другую секретную фразу.', 'invalidPhrase'],
+  ['Укажите секретную фразу для восстановления.', 'recoveryShort'],
+  ['Задайте новый пароль, отличный от текущего.', 'differentPw'],
   ['PHONE_INVALID', 'phoneInvalid'],
   ['Неверный номер клиента или пароль', 'loginError'],
   ['Слишком много попыток. Повторите через 15 минут.', 'attempt15'],
@@ -714,6 +719,16 @@ function enter(user) {
   state.data = null;
   state.syncError = false;
   state.selection.clear();
+  $('#temporaryNote').hidden=!user.resetRequired;
+  const ask=!!user.resetRequired&&!user.recoveryConfigured;
+  $('#replacePhrase').hidden=!ask;
+  const phrase=$('#changeForm').elements.recovery;phrase.disabled=!ask;phrase.required=ask;
+  const submit=$('#changeForm button.primary');
+  submit.toggleAttribute('data-write',!user.resetRequired);
+  if(user.resetRequired){
+    submit.disabled=false;$('#changeForm').reset();feedback('#changeMsg','');
+    $('#workspace').hidden=true;$('#changeDialog').showModal();return;
+  }
   $('#auth').hidden = true;
   $('#workspace').hidden = false;
   feedback('#globalMsg', user.mustChangePassword ? t('temporaryPassword') : '', 'info');
@@ -735,7 +750,7 @@ function errorKey(error) {
 }
 
 async function refresh({ announce = false } = {}) {
-  if (state.syncing || !state.user) return;
+  if (state.syncing || !state.user || state.user.resetRequired) return;
   const revision = state.revision;
   state.syncing = true;
   renderSync();
@@ -792,9 +807,8 @@ function openDialog(id) {
   if (id !== 'requestDialog') dialog.querySelector('form')?.reset();
   if (id === 'applyDialog') {
     $('#applyForm').elements.password.type = 'password';
-    $('#applyForm details').open = false;
   }
-  if (id === 'recoverDialog') $('#recoverDialog details').open = false;
+  if (id === 'recoverDialog') $('#recoverForm').elements.code.value=loginBox.elements.code.value.trim().toUpperCase();
   if (id === 'addDialog') renderAddCounter();
   for (const message of $$('.feedback', dialog)) message.textContent = '';
   dialog.showModal();
@@ -1199,6 +1213,7 @@ handleForm('applyForm', 'applyMsg', async (values, form) => {
     form.elements.contact.focus();
     return feedback('#applyMsg', t('phoneInvalid'));
   }
+  if([...values.recovery.trim()].length<6)return feedback('#applyMsg',t('recoveryShort'));
   await window.client.apply({
     name: code, customerCode: code, contact: phone, phone,
     password: values.password, recoveryAnswer: values.recovery.trim()
@@ -1222,16 +1237,16 @@ $('#phoneRecover').onclick = async event => {
 handleForm('recoverForm', 'recoverMsg', async (values, form) => {
   if (!passwordsMatch(values)) return feedback('#recoverMsg', t('passwordMismatch'));
   await window.client.recover({ customerCode: values.code.trim(), recoveryAnswer: values.recovery.trim(), newPassword: values.password });
-  forgetField(); $('#loginForm').elements.code.value = values.code.trim();
+  forgetField(); $('#loginForm').elements.code.value = values.code.trim().toUpperCase();loginBox.elements.password.value='';
   form.reset();
   $('#recoverDialog').close();
   feedback('#loginMsg', t('passwordChanged'), 'success');
 });
 handleForm('changeForm', 'changeMsg', async (values, form) => {
   if (!passwordsMatch(values)) return feedback('#changeMsg', t('passwordMismatch'));
-  await window.client.changePassword({ currentPassword: values.currentPassword, newPassword: values.password });
+  await window.client.changePassword({ currentPassword: values.currentPassword, newPassword: values.password, recoveryAnswer: values.recovery?.trim() });
   form.reset();
-  $('#changeDialog').close();
+  state.user=null;$('#changeDialog').close();
   await window.client.logout(); showAuth(); forgetField();
   feedback('#loginMsg', t('passwordChanged'), 'success');
 });
@@ -1486,6 +1501,10 @@ $('#telegram').onclick = async event => {
     disableWrites();
   }
 };
+$('#changeDialog').addEventListener('close',()=>{
+  if(!state.user?.resetRequired)return;
+  $('#changeForm').reset();showAuth();forgetField();void window.client.logout().catch(()=>{});
+});
 for (const dialog of $$('dialog')) {
   dialog.addEventListener('cancel', event => {
     if (dialog.querySelector('[data-busy=true]') || (dialog.id === 'confirmDialog' && $('#confirmAction').disabled)) event.preventDefault();
