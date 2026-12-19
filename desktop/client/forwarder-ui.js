@@ -99,8 +99,125 @@
   const responsible=p=>p.customer_code || customerName(p.customer_id);
   const own=p=>agent() && (String(p.customer_code||'')===String(ctx.agentCode)||+p.customer_id===+host.user.id);
   const queued=id=>pending().some(r=>r.items.some(p=>+p.id===+id));
-  const canAssign=p=>own(p)&&p.received_at&&['received','inspection'].includes(p.status);
+  const canAssign=p=>own(p)&&ready(p);
   const waiting=()=>packages().filter(canAssign);
+  let offset=0,stateFilter='',pageSeq=0,searchDelay=0;
+  const selectedRows=new Map(),requestRows=new Map(),draftFields=new Map();
+  const selectedParcels=()=>[...selected].map(id=>selectedRows.get(id)).filter(Boolean);
+  const pendingCount=()=>work?.summary?.pending??pending().length;
+  const markedRequests=()=>[...chosenRequests].map(id=>requestRows.get(id)).filter(Boolean);
+  const sectionFor=()=>child()?'parcels':['parcels','tickets','requests','finance','bill'].includes(view)?view:'overview';
+  const remoteList=()=>!work?.offline&&['parcels','tickets','requests'].includes(sectionFor());
+  const bodyFor=(summary=false)=>{
+    const section=sectionFor(),args={section,offset,summary:summary&&!child()};
+    if(section==='parcels'){
+      args.q=filter.trim();
+      args.status=child()?clientFilter:stateFilter;
+      if(!child()&&clientFilter)args.scope=clientFilter;
+    }
+    if(section==='tickets'){
+      args.q=filter.trim();
+      if(arg&&!args.q)args.id=Number(arg);
+    }
+    if(section==='bill')args.id=Number(arg.split('-')[0]);
+    return args;
+  };
+  function invalidateRead(){
+    pageSeq++;clearTimeout(searchDelay);
+    root.removeAttribute('data-fw-loading');
+  }
+  function clearSelection(){
+    selected.clear();selectedRows.clear();
+    draftFields.delete('direct:');draftFields.delete('assign:');
+  }
+  function captureRow(row,checked){
+    if(!row)return;
+    if(checked){selected.add(+row.id);selectedRows.set(+row.id,row)}
+    else{selected.delete(+row.id);selectedRows.delete(+row.id)}
+  }
+  function mergeWork(data){
+    for(const p of data.packages||[])if(selected.has(+p.id)){
+      const previous=selectedRows.get(+p.id);
+      selectedRows.set(+p.id,previous&&previous.customer_id!==p.customer_id?{...previous,ready:0}:p);
+    }
+    for(const r of data.requests||[])if(chosenRequests.has(+r.id))requestRows.set(+r.id,r);
+    work={...data,summary:data.summary||work?.summary};
+    offset=data.paging?.offset||0;
+  }
+  // Each view keeps its own drafts in memory, never on disk. Clear only when saved.
+  const draftKey=f=>f.dataset.fwForm+':'+(f.dataset.fwId||'');
+  function editDraft(el){
+    const f=el.form;if(!el.name||!f?.dataset.fwForm||el.type==='file'||el.type==='hidden')return;
+    const key=draftKey(f),fields=draftFields.get(key)||{};
+    if(f.dataset.fwForm==='bill'&&!('previousId' in fields))fields.previousId=f.elements.previousId.value;
+    fields[el.name]=el.value;draftFields.set(key,fields);
+  }
+  function restoreDrafts(){
+    for(const f of root.querySelectorAll('form[data-fw-form]')){
+      for(const [key,value] of Object.entries(draftFields.get(draftKey(f))||{})){
+        const box=f.elements.namedItem(key);
+        if(box){box.value=value;if(key==='code')previewMark(box)}
+      }
+    }
+  }
+  function pageControls(){
+    const page=work?.paging;
+    if(!page||page.total<=page.limit)return '';
+    const n=Math.floor(page.offset/page.limit)+1,total=Math.ceil(page.total/page.limit);
+    const jump=(a,title,index,disable)=>'<button type="button" data-fw-act="jump" data-fw-id="'+index+'" aria-label="'+e(title)+'" '+(disable?'disabled':'')+'>'+e(a)+'</button>';
+    return '<div class="fw-pager" role="navigation" aria-label="'+t('Страницы','翻页')+'">'+
+      jump('«',t('В начало','首页'),0,n===1)+jump(t('Назад','上页'),t('Предыдущая страница','上一页'),page.offset-page.limit,n===1)+
+      '<span>'+n+' / '+total+'</span>'+jump(t('Далее','下页'),t('Следующая страница','下一页'),page.offset+page.limit,n===total)+
+      jump('»',t('В конец','末页'),(total-1)*page.limit,n===total)+'</div>';
+  }
+  function statusOptions(current,attr){
+    const states=['submitted','in_transit','arrived','received','inspection','waiting_consolidation','packed','dispatched','completed','exception'];
+    return '<select '+attr+' aria-label="'+t('Статус','状态')+'">'+opt('',t('Все статусы','全部状态'),current)+states.map(s=>opt(s,status(s).replace(/<[^>]*>/g,''),current)).join('')+'</select>';
+  }
+  function redraw(){
+    const node=document.activeElement;
+    const focus=node?.matches('[data-fw-filter]')?'[data-fw-filter]':node?.form?.dataset.fwForm&&node.name?
+      'form[data-fw-form="'+node.form.dataset.fwForm+'"][data-fw-id="'+node.form.dataset.fwId+'"] [name="'+node.name+'"]':null;
+    const pos=focus?node.selectionStart:null;
+    render();
+    if(focus){
+      const box=root.querySelector(focus);
+      box?.focus({preventScroll:true});
+      if(pos!=null)box?.setSelectionRange(pos,pos);
+    }
+  }
+  async function fetchWork(summary=false,scroll=false){
+    const seq=++pageSeq,params=bodyFor(summary);
+    root.setAttribute('data-fw-loading','true');
+    try{
+      let data=await call('work',params);
+      if(seq!==pageSeq)return false;
+      const page=data.paging;
+      if(page&&page.offset>0&&page.offset>=page.total){
+        params.offset=Math.max(0,(Math.ceil(page.total/page.limit)-1)*page.limit);
+        data=await call('work',params);
+      }
+      if(seq!==pageSeq)return false;
+      mergeWork(data);
+      redraw();
+      if(scroll)root.querySelector('.fw-card')?.scrollIntoView?.({block:'start'});
+      return true;
+    }catch(err){
+      if(seq!==pageSeq)return false;
+      work={summary:work?.summary};
+      redraw();notice(errorText(err),true);
+      return false;
+    }finally{if(seq===pageSeq)root.removeAttribute('data-fw-loading')}
+  }
+  function query(delay=0){
+    offset=0;
+    if(view==='tickets')arg='';
+    if(!remoteList())return updateList();
+    invalidateRead();
+    root.setAttribute('data-fw-loading','true');
+    if(delay)searchDelay=setTimeout(()=>fetchWork(),delay);
+    else void fetchWork();
+  }
   const codeLabel=()=>t('Код клиента','客户唛头'), phoneLabel=()=>t('Телефон с кодом страны','联系电话（带区号）');
   const listOpt=(id,allowDraft=true)=>opt('',t('Выберите клиента','请选择客户'),id)+clients().filter(c=>c.status==='active'||(allowDraft&&c.status==='draft')).map(c=>opt(c.id,customerName(c.id),id)).join('');
   async function call(key,data){
@@ -120,7 +237,8 @@
   }
   function reset(){
     session++;revision++;ctx=host=work=null;writing=false;view='home';arg='';contactLink=brandLogo=filter=clientFilter=month='';
-    draft='';importRows=[];selected.clear();chosenRequests.clear();
+    draft='';importRows=[];clearSelection();chosenRequests.clear();requestRows.clear();draftFields.clear();
+    offset=0;stateFilter='';invalidateRead();
     root.inert=false;root.removeAttribute('aria-busy');
     for(const node of [root,entry]){node.hidden=true;node.replaceChildren()}
     nav.hidden=true;
@@ -138,6 +256,7 @@
   }
   function childHome(user,offline){
     if(!host||user?.id!==host.user.id)return;
+    invalidateRead();
     ctx=child()?ctx:{kind:'child',brand:'',agentCode:''};
     view='simple';work=offline?{packages:offline,offline:true}:null;
     localize();host.show();
@@ -169,7 +288,7 @@
       nav.hidden=false;entry.hidden=true;entry.replaceChildren();
       branding();render();if(!root.hidden)title();return;
     }
-    const alerts=agent()?applications().length+pending().length:0;
+    const alerts=agent()?applications().length+pendingCount():0;
     nav.querySelector('span').textContent=t('Мои клиенты','货代管理')+(alerts?' · '+alerts:'');
     nav.hidden=false;
     entry.hidden=false;
@@ -195,15 +314,16 @@
         ctx={kind:'regular'};
         return;
       }
-      if(ctx && info.kind!==ctx.kind){view='home';work=null;selected.clear();chosenRequests.clear();}
+      if(ctx && info.kind!==ctx.kind){view='home';work=null;clearSelection();chosenRequests.clear();requestRows.clear();draftFields.clear();}
       ctx=info;
       if(child())view='simple';
       if(!work&&child()){localize();host.show()}
-      const data=await call('work');
+      const ok=await fetchWork(true);
       if(id!==revision)return;
-      work=data;
-      for(const n of selected)if(!packages().some(p=>+p.id===n))selected.delete(n);
-      for(const n of chosenRequests)if(!pending().some(r=>+r.id===n))chosenRequests.delete(n);
+      if(!ok){
+        if(first&&agent()){localize();host.show();notice(errorText('RETRY'),true)}
+        return;
+      }
       localize();
       if(first&&agent()&&!host.user.mustChangePassword)host.show();
     }catch(err){
@@ -218,12 +338,16 @@
   function open(name,id=''){
     if(writing||!enabled())return;
     if(child()&&name!=='simple')return;
-    filter='';clientFilter='';month='';selected.clear();chosenRequests.clear();
+    invalidateRead();
+    filter='';clientFilter='';month='';stateFilter='';offset=0;
     if(name!=='access')contactLink='';
     if(name!=='file')importRows=[];
     arg=String(id||'');view=name;
     if(name==='parcels'&&id)clientFilter=String(id);
+    const paged=sectionFor()!=='overview';
+    if(paged)work={summary:work?.summary};
     host.show();render();title();
+    if(paged)void fetchWork();
     window.scrollTo(0,0);
   }
   function notice(text,bad=false){
@@ -234,9 +358,9 @@
   }
   function tabs(){
     const group={edit:'clients',access:'clients',create:'clients',file:'clients',invite:'review',label:'clients',register:'parcels',bill:'finance'};
-    const list=['home','clients','review','parcels',...(requests().length?['requests']:[]),'tickets','finance','settings','logs'];
+    const list=['home','clients','review','parcels',...(work?.summary?.requests||requests().length?['requests']:[]),'tickets','finance','settings','logs'];
     return '<div class="fw-tabs" role="navigation">'+list.map(key=>{
-      const n=key==='review'?applications().length:key==='requests'?pending().length:0;
+      const n=key==='review'?applications().length:key==='requests'?pendingCount():0;
       return '<button type="button" data-fw-act="'+key+'" '+(key===(group[view]||view)?'aria-current="page"':'')+'>'+e(titles()[key])+(n?count(n):'')+'</button>';
     }).join('')+'</div>';
   }
@@ -249,7 +373,8 @@
      action('review',t('Проверить заявки','审核注册')+' · '+applications().length)+'</section></div></div>';
   }
   function home(){
-    const kpis=[['clients',clients().length,t('Клиентов','客户总数')],['parcels',waiting().length,t('Мой склад','本户待分配')],['ready',packages().filter(ready).length,t('К отправке','可直接发货')],['tickets',shipments().length,t('Партий','发货票数')]];
+    const sum=work?.summary;
+    const kpis=[['clients',clients().length,t('Клиентов','客户总数')],['parcels',sum?.own??waiting().length,t('Мой склад','本户待分配')],['ready',sum?.ready??packages().filter(ready).length,t('К отправке','可直接发货')],['tickets',sum?.tickets??shipments().length,t('Партий','发货票数')]];
     return intro()+'<div class="fw-tiles">'+kpis.map(([key,n,label])=>'<button type="button" data-fw-act="'+key+'" data-fw-id="'+(key==='parcels'?'own':'')+'"><b>'+n+'</b><span>'+e(label)+'</span></button>').join('')+'</div>'+
       block(t('Последние заявки','最近开户申请'),applications().slice(0,3).map(a=>line(a.name||a.contact,a.contact+' · '+fmtDate(a.created_at),button('review',t('Проверить','审核'),a.id))).join('')||
         empty(t('Здесь появятся заявки по вашей ссылке.','客户通过邀请链接注册后，申请会显示在这里。')),button('invite',t('Пригласить клиента','邀请客户')));
@@ -352,7 +477,7 @@ function line(title,sub,tools='',body=''){
         button(c.status==='inactive'?'enable':'disable',c.status==='inactive'?t('Включить','启用'):t('Отключить','停用'),c.id,c.status==='inactive'?'':'fw-danger')+'</div>':''),button('clients',titles().clients));
   }
   function search(placeholder,extra=''){
-    return '<div class="fw-search"><input type="search" data-fw-filter aria-label="'+e(placeholder)+'" placeholder="'+e(placeholder)+'" value="'+e(filter)+'">'+extra+'</div>';
+    return '<div class="fw-search"><input type="search" data-fw-filter maxlength="120" aria-label="'+e(placeholder)+'" placeholder="'+e(placeholder)+'" value="'+e(filter)+'">'+extra+'</div>';
   }
   function match(...values){return !filter||values.join(' ').toLowerCase().includes(filter.trim().toLowerCase())}
   function clientList(){
@@ -360,7 +485,7 @@ function line(title,sub,tools='',body=''){
     for(const p of packages())if(!['dispatched','completed'].includes(p.status)&&p.received_at)counts.set(+p.customer_id,(counts.get(+p.customer_id)||0)+1);
     const list=clients().filter(c=>match(c.name,c.alias,c.code,c.contact));
     return block(titles().clients+' · '+list.length,search(t('Код, псевдоним, телефон или имя','搜索唛头、别名、电话或名称'))+
-      (list.map(c=>line(customerName(c.id),[c.contact,t('На складе ','在库 ')+(counts.get(+c.id)||0)].filter(Boolean).join(' · '),status(c.status)+
+      (list.map(c=>line(customerName(c.id),[c.contact,t('На складе ','在库 ')+(work?.summary?.stored?.[c.id]??counts.get(+c.id)??0)].filter(Boolean).join(' · '),status(c.status)+
         button('edit',t('Изменить','编辑'),c.id)+button('label',t('Этикетка','标签'),c.id)+button('parcels',t('Посылки','包裹'),c.id)+
         (c.status==='draft'?button('activate',t('Активировать','激活链接'),c.id):''))).join('')||empty()),
       '<div class="fw-actions">'+action('create',titles().create)+button('invite',titles().invite)+button('file',t('Импорт','导入'))+'</div>');
@@ -422,57 +547,59 @@ function line(title,sub,tools='',body=''){
     });
   }
   function parcels(){
-    const list=packages().filter(p=>(!clientFilter||clientFilter==='ready'&&ready(p)||clientFilter==='own'&&canAssign(p)||String(p.customer_id)===clientFilter)&&match(p.tracking_number,p.description,responsible(p),client(p.customer_id)?.alias));
+    const list=packages();
     const menu='<select data-fw-client aria-label="'+e(t('Клиент','客户'))+'">'+opt('',t('Все клиенты','全部客户'),clientFilter)+opt('ready',t('К отправке','可发货'),clientFilter)+opt('own',t('Мои посылки для привязки','可分配的本户货物'),clientFilter)+clients().map(c=>opt(c.id,customerName(c.id),clientFilter)).join('')+'</select>';
     const assignTo='<div class="fw-grid">'+select(t('Получатель','分配给客户'),'customerId',listOpt(''),'required')+'</div>';
-    const tools='<div class="fw-select-tools"><b>'+e(t('Выбрано ','已选 '))+selected.size+'</b>'+button('select',t('Выбрать до 100','选取前100件'))+button('clear',t('Сбросить','清空'))+'</div>';
-    const ps=packages().filter(p=>selected.has(+p.id));
+    const tools='<div class="fw-select-tools"><b>'+e(t('Выбрано ','已选 '))+selected.size+'/100</b>'+button('select',t('Выбрать страницу','选中本页'))+button('clear',t('Сбросить','清空'))+'</div>';
+    const ps=selectedParcels();
     const groups=[...new Set(ps.map(responsible))].map(code=>code+' × '+ps.filter(p=>responsible(p)===code).length);
-    return block(titles().parcels+' · '+list.length,search(t('Трек-номер, товар, код','搜索单号、货物或唛头'),menu)+
-      txt('Выберите посылки разных клиентов для одной отправки. При смене фильтра выбор сохраняется.','可切换客户筛选并继续勾选，将多个客户的到仓货物一起提交仓库发货。')+
+    return block(titles().parcels+' · '+(work?.paging?.total??list.length),search(t('Трек-номер, товар, код','搜索单号、货物或唛头'),menu+statusOptions(stateFilter,'data-fw-status'))+
+      txt('Можно объединить посылки разных клиентов. Выбор сохраняется между страницами и фильтрами.','翻页和筛选时保留勾选，可选择不同客户的到仓货物合并发货。')+pageControls()+
       tools+(selected.size?'<div class="fw-pick"><strong>'+e(groups.join(' · '))+'</strong>'+
+        '<details class="fw-fold"><summary>'+e(t('Проверить выбранные номера','核对全部已选单号'))+'</summary><div class="fw-lines">'+ps.map(p=>line(p.tracking_number,responsible(p)+(ready(p)?'':t(' · Проверьте статус или владельца',' · 请核对状态或归属')),button('unpick',t('Убрать','移除'),p.id))).join('')+'</div></details>'+
         form('direct',field(t('Комментарий','发货备注'),'note','','maxlength="500"'),t('Передать на склад одной партией','提交仓库发货'))+
         (ps.every(canAssign)?'<details class="fw-fold"><summary>'+e(t('Привязать к клиенту вместо отправки','将主唛头货物分配给客户'))+'</summary>'+form('assign',assignTo,t('Передать выбранные посылки','分配所选包裹'))+'</details>':'')+'</div>':'')+
-      (list.slice(0,300).map(p=>'<article class="fw-item"><label><input type="checkbox" data-fw-pick="'+Number(p.id)+'" '+(selected.has(+p.id)?'checked':'')+(ready(p)?'':' disabled')+'><span><b>'+e(p.tracking_number)+'</b>'+
+      (list.map(p=>'<article class="fw-item"><label><input type="checkbox" data-fw-pick="'+Number(p.id)+'" '+(selected.has(+p.id)?'checked':'')+(ready(p)||selected.has(+p.id)?'':' disabled')+'><span><b>'+e(p.tracking_number)+'</b>'+
         caption([responsible(p),p.description,weight(p.weight_kg),fmtDate(p.received_at)].filter(Boolean).join(' · '))+'</span></label>'+
         '<div class="fw-actions">'+status(p.status)+(p.photo_count?caption(t('Фото · ','照片 · ')+p.photo_count):'')+
         button('detail',t('Детали','详情'),p.id)+'</div></article>').join('')||empty())+
-      (list.length>300?caption(t('Показаны первые 300 записей. Уточните поиск.','仅显示前 300 条，请进一步筛选。')):''),
+      pageControls(),
       action('register',titles().register,Number(clientFilter)||''));
   }
   function register(){
     return block(titles().register,form('register',select(t('Клиент','客户'),'customerId',listOpt(arg),'required')+
-      '<label>'+e(t('По одному трек-номеру на строку, до 100','每行一个单号，最多 100 条'))+'<textarea name="tracking" required rows="8" maxlength="8100"></textarea></label>',t('Добавить номера','确认添加')));
+      '<label>'+e(t('По одному трек-номеру на строку, до 100','每行一个单号，最多 100 条'))+'<textarea name="tracking" required rows="8" maxlength="8100"></textarea></label>',t('Добавить номера','确认添加'),arg));
   }
 
 function contents(items){
     return '<div class="fw-lines">'+items.map(p=>line(p.tracking_number,[p.customer_code,weight(p.weight_kg),p.scanned_at?fmtDate(p.scanned_at):''].filter(Boolean).join(' · '),status(p.status))).join('')+'</div>';
   }
   function requestList(){
-    const chosen=pending().filter(r=>chosenRequests.has(+r.id));
+    const chosen=markedRequests();
     const note=field(t('Комментарий для склада','给仓库的备注'),'note','','maxlength="500"');
     const decision=chosen.length?'<section class="fw-pick"><strong>'+e(t('Заявок: ','已选申请 '))+chosen.length+' · '+e(t('Посылок: ','货件 '))+chosen.reduce((n,r)=>n+r.items.length,0)+'</strong>'+
       txt('Все выбранные заявки поступят на склад одной партией.','所选申请将合并成一票提交给仓库。')+form('dispatch',note,chosen.length>1?t('Объединить и отправить на склад','合并审批并提交仓库'):t('Одобрить и отправить на склад','通过并提交仓库'))+
-      button('decline',t('Отклонить выбранные','拒绝所选申请'),'','fw-danger')+'</section>':'';
+      button('clearRequests',t('Сбросить выбор','清空选择'))+button('decline',t('Отклонить выбранные','拒绝所选申请'),'','fw-danger')+'</section>':'';
     const list=[...requests()].sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending'));
-    return block(titles().requests+' · '+pending().length,agent()?txt('Отметьте одну или несколько заявок для проверки. Нажмите на заявку, чтобы сверить номера.','勾选一份或多份申请后统一审核。点开申请可核对单号。')+decision:
-      txt('Экспедитор проверяет заявку перед передачей на склад. До одобрения её можно отозвать.','货代审核通过后转交仓库。审核前可撤回申请。'))+
+    return block(titles().requests+' · '+(work?.paging?.total??list.length),agent()?txt('Отметьте одну или несколько заявок для проверки. Нажмите на заявку, чтобы сверить номера.','勾选一份或多份申请后统一审核。点开申请可核对单号。')+decision+pageControls():
+      txt('Экспедитор проверяет заявку перед передачей на склад. До одобрения её можно отозвать.','货代审核通过后转交仓库。审核前可撤回申请。')+
       (list.map(r=>'<div class="fw-request">'+(agent()&&r.status==='pending'?'<input type="checkbox" data-fw-req="'+Number(r.id)+'" aria-label="'+e(t('Выбрать заявку ','选择申请 ')+r.id)+'" '+(chosenRequests.has(+r.id)?'checked':'')+'>':'')+
         '<details class="fw-fold"><summary>'+status(r.status)+' '+e(r.customer_code)+' · '+fmtDate(r.created_at)+' · '+e(t('Посылок: ','件数 '))+Number(r.items.length)+'</summary>'+
         (r.note?'<p>'+e(r.note)+'</p>':'')+contents(r.items)+
-        (r.shipment_id?button('tickets',ticket(findTicket(r.shipment_id)),r.shipment_id):'')+
-        (child()&&r.status==='pending'?button('withdraw',t('Отозвать заявку','撤回申请'),r.id,'fw-danger'):'')+'</details></div>').join('')||empty());
+        (r.shipment_id?button('tickets',ticket(r),r.shipment_id):'')+
+        (child()&&r.status==='pending'?button('withdraw',t('Отозвать заявку','撤回申请'),r.id,'fw-danger'):'')+'</details></div>').join('')||empty())+pageControls());
   }
   const billFor=(s,c)=>bills().find(b=>+b.shipment_id===+s&&+b.customer_id===+c);
   function ticketList(){
-    const list=shipments().filter(s=>match(s.ticket_number,...s.items.map(p=>[p.customer_code,p.tracking_number].join(' '))));
-    return block(titles().tickets,search(t('Номер партии, код или трек-номер','搜索货号、唛头或快递单号'))+
+    const list=shipments();
+    return block(titles().tickets+' · '+(work?.paging?.total??list.length),search(t('Номер партии, код или трек-номер','搜索货号、唛头或快递单号'))+
+      (arg?button('tickets',t('Все партии','全部货号')):'')+pageControls()+
       (list.map(s=>{
         const ids=[...new Set(s.items.map(p=>+p.customer_id))].filter(id=>client(id));
         const actions=agent()&&s.ticket_number&&s.status!=='cancelled'?ids.map(id=>button('bill',(billFor(s.id,id)?t('Изменить счёт ','编辑账单 '):t('Учёт · ','内部记账  '))+client(id).code,s.id+'-'+id)).join(''):'';
         return '<details class="fw-fold" '+(String(s.id)===arg?'open':'')+'><summary>'+status(s.status)+' '+e(ticket(s))+' · '+fmtDate(s.created_at)+' · '+e(t('Отправлено ','已出库 '))+s.items.filter(p=>p.scanned_at).length+'/'+s.items.length+'</summary>'+
           contents(s.items)+'<div class="fw-actions">'+actions+button('exportTicket',t('Скачать список','下载清单'),s.id)+'</div></details>';
-      }).join('')||empty()));
+      }).join('')||empty())+pageControls());
   }
   function billForm(){
     const [s,c]=arg.split('-').map(Number), customer=client(c), sh=findTicket(s);
@@ -528,7 +655,7 @@ function contents(items){
         e(t('Остаток ','待付 '))+money(total('amount')-total('paid'),c)+(agent()?' · '+e(t('Прибыль ','毛利 '))+money(total('amount')-total('cost'),c):'')+'</div>';
     }).join('');
     const listHtml=list.map(b=>{
-      const sh=findTicket(b.shipment_id);
+      const sh={id:b.shipment_id,ticket_number:b.ticket_number};
       return '<article class="fw-invoice"><div class="fw-head"><strong>'+e(ticket(sh))+' · '+e(b.customer_code)+'</strong><small>'+fmtDate(b.created_at)+'</small></div>'+
         '<p>'+e(t('Итого ','应付 '))+money(b.amount,b.currency)+' · '+e(t('Оплачено ','已付 '))+money(b.paid,b.currency)+'</p><strong>'+e(t('К оплате ','待付 '))+money(due(b),b.currency)+'</strong>'+equivalents(b)+
         (agent()?caption(t('Себестоимость ','成本 ')+money(b.cost,b.currency)+' · '+t('Прибыль ','毛利 ')+money(b.amount-b.cost,b.currency)):'')+
@@ -543,7 +670,7 @@ function contents(items){
     return block(titles().settings,form('settings',
       field(t('Название для клиентов','客户可见公司名'),'brand',ctx.brand,'maxlength="80"')+field(t('Контакт для клиентов и оплаты','客服与收款联系方式'),'contact',ctx.contact,'maxlength="120"')+
       '<label>'+e(t('Логотип (PNG, JPEG, WebP)','公司标志（PNG、JPEG、WebP）'))+'<input type="file" data-fw-logo accept="image/png,image/jpeg,image/webp"></label>'+
-      '<div class="fw-actions"><img id="fwLogo" width="56" alt="" '+(validLogo(ctx.logo)?'src="'+e(ctx.logo)+'"':'hidden')+'>'+button('clearLogo',t('Убрать логотип','移除标志'))+'</div>'+
+      '<div class="fw-actions"><img id="fwLogo" width="56" alt="" '+(validLogo(brandLogo)?'src="'+e(brandLogo)+'"':'hidden')+'>'+button('clearLogo',t('Убрать логотип','移除标志'))+'</div>'+
       '<div class="fw-grid">'+field('1 USD → CNY','usd_cny',ctx.usd_cny,'type="number" min="0.000001" max="1000000" step="any"')+
       field('1 CNY → RUB','cny_rub',ctx.cny_rub,'type="number" min="0.000001" max="1000000" step="any"')+'</div>'+
       txt('Укажите свои курсы для пересчёта счетов. Если оставить поле пустым, пересчёта по этому курсу не будет.','请输入自己的账单换算汇率。留空时不进行对应换算。'),t('Сохранить настройки','保存设置')));
@@ -573,30 +700,28 @@ function contents(items){
 
 
 function simple(){
-    const list=packages().filter(p=>match(p.tracking_number)&&(!clientFilter||clientFilter===p.status));
-    const selectBox='<select data-fw-client aria-label="'+e(t('Статус','状态'))+'">'+opt('',t('Все статусы','全部状态'),clientFilter)+
-      [...new Set(packages().map(p=>p.status))].map(s=>opt(s,status(s).replace(/<[^>]*>/g,''),clientFilter)).join('')+'</select>';
+    const list=work?.offline?packages().filter(p=>match(p.tracking_number)&&(!clientFilter||clientFilter===p.status)):packages();
+    const selectBox=statusOptions(clientFilter,'data-fw-client');
     const priv=button('security',t('Безопасность','账户安全'))+button('exit',t('Выйти','退出登录'));
     const banner='<div class="fw-intro fw-simple"><div class="fw-head"><div><strong>'+e(host.user.customerCode)+'</strong>'+
       (ctx.contact?'<p>'+e(ctx.contact)+'</p>':'')+'</div><div class="fw-actions">'+priv+'</div></div>'+
       (work?.offline?txt('Без сети. Показаны сохранённые посылки.','当前离线，只显示本机已同步的包裹。'):
         form('childAdd','<label>'+e(t('Трек-номера','快递单号'))+'<textarea rows="3" name="tracking" required maxlength="9000" placeholder="'+e(t('По одному номеру в строке, до 100 за раз','每行一个快递单号，最多 100 个'))+'">'+e(draft)+'</textarea></label>',
           t('Добавить номера','添加单号')))+'</div>';
-    const marker=work?.truncated?caption(t('Показаны последние 3000 посылок.','显示最近 3000 个包裹。')):'';
-    const body=work?marker+search(t('Поиск по номеру','搜索快递单号'),selectBox)+
-      (list.slice(0,150).map(p=>line(p.tracking_number,[
+    const body=work?search(t('Поиск по номеру','搜索快递单号'),selectBox)+pageControls()+
+      (list.map(p=>line(p.tracking_number,[
           p.received_at?t('Принято ','入库 ')+fmtDate(p.received_at):'',
           p.dispatched_at?t('Отправлено ','出库 ')+fmtDate(p.dispatched_at):''
         ].filter(Boolean).join(' · ')||t('Ожидает приёмки','等待仓库签收'),status(p.status)+
         (!work.offline&&!p.received_at&&['submitted','in_transit'].includes(p.status)?button('deleteNumber',t('Удалить','删除单号'),p.id,'fw-danger'):''))).join('')||
-          empty(packages().length?t('Совпадений нет.','没有匹配的单号。'):t('Добавьте трек-номер выше, чтобы следить за посылкой.','在上方填写单号，随后可在此查看状态。')))+
-      (list.length>150?caption(t('Показаны первые 150 результатов. Уточните поиск.','仅显示前 150 条，请进一步搜索。')):''):
+          empty(filter||clientFilter?t('Совпадений нет.','没有匹配的单号。'):t('Добавьте трек-номер выше, чтобы следить за посылкой.','在上方填写单号，随后可在此查看状态。')))+
+      pageControls():
         empty(t('Загрузка статусов…','正在读取包裹状态…'));
     return '<div id="fwNotice" role="status" hidden></div>'+banner+
-      block(t('Статус посылок','货物状态')+' · '+list.length,body,button('reload',t('Обновить','刷新')));
+      block(t('Статус посылок','货物状态')+' · '+(work?.paging?.total??list.length),body,button('reload',t('Обновить','刷新')));
   }
   let draft='';
-  const ready=p=>p.received_at&&['received','inspection'].includes(p.status)&&!queued(p.id);
+  const ready=p=>p.ready==null?p.received_at&&['received','inspection'].includes(p.status)&&!queued(p.id):!!p.ready;
 
 const pages={home,clients:clientList,review,edit:editClient,create:editClient,invite:invitation,access:invitation,file:filePane,label:printLabel,
     parcels,register,requests:requestList,tickets:ticketList,finance,bill:billForm,settings,logs};
@@ -604,11 +729,11 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
     if(!enabled())return;
     root.dataset.guideView=child()?'child':view;
     if(child()){root.innerHTML=simple();return}
-    if(view==='settings')brandLogo=ctx.logo||'';
+    if(view==='settings'&&!draftFields.has('settings:'))brandLogo=ctx.logo||'';
     const needsWork=['parcels','requests','tickets','finance','bill'].includes(view);
     const body=!work&&needsWork?empty(t('Обновите данные, чтобы открыть список.','请刷新以获取完整清单。'))+button('reload',t('Обновить','刷新')):pages[view]();
-    root.innerHTML=tabs()+'<div id="fwNotice" role="status" hidden></div>'+
-      (work?.truncated&&view==='parcels'?txt('В списке только 3000 последних посылок.','此列表仅显示最近 3000 个包裹。'):'')+body;
+    root.innerHTML=tabs()+'<div id="fwNotice" role="status" hidden></div>'+body;
+    restoreDrafts();
     if(view==='bill'&&root.querySelector('form'))updatePrice(root.querySelector('form'));
   }
   function confirmAction(message,yes){
@@ -627,7 +752,7 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
   }
   async function post(path,body,to,success){
     if(writing||!host)return;
-    writing=true;
+    writing=true;invalidateRead();
     const seq=++revision;
     root.inert=true;
     root.setAttribute('aria-busy','true');
@@ -637,9 +762,22 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
       result=await call(path,body);
       if(seq!==revision)return;
       if(path==='childAdd')draft='';
-      const [info,data]=await Promise.all([call('context'),call('work')]);
+      if(path==='dispatch'&&body.requestIds){chosenRequests.clear();requestRows.clear();draftFields.delete('dispatch:')}
+      if(path==='assign'||path==='dispatch'&&body.packageIds)clearSelection();
+      if(path==='submit')draftFields.delete('register:'+arg);
+      if(path==='clients'&&['edit','create'].includes(body.action))draftFields.delete(body.action+':'+(body.id||''));
+      if(path==='decide')draftFields.delete('approve:'+body.id);
+      if(path==='settings')draftFields.delete('settings:');
+      if(path==='bill')draftFields.delete('bill:'+arg);
+      const target=result.activationUrl?'access':to;
+      const previous=view;
+      view=target;arg=String(result.shipmentId||result.client?.id||'');
+      if(previous!==target||path!=='childDelete'){filter=clientFilter=stateFilter=month='';offset=0}
+      const params=bodyFor(true);
+      const [info,data]=await Promise.all([call('context'),call('work',params)]);
       if(seq!==revision)return;
-      ctx=info;work=data;
+      ctx=info;mergeWork(data);
+      if(data.paging&&offset>0&&offset>=data.paging.total)await fetchWork();
       if(!enabled())return reset();
     }catch(err){
       if(seq!==revision)return;
@@ -654,8 +792,8 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
     }finally{
       if(seq===revision){writing=false;root.inert=false;root.removeAttribute('aria-busy')}
     }
-    if(result.activationUrl){contactLink=result.activationUrl;open('access',result.client.id)}
-    else open(to,result.shipmentId||'');
+    if(result.activationUrl){contactLink=result.activationUrl;view='access';arg=String(result.client.id)}
+    host.show();title();window.scrollTo(0,0);
     localize();
     const text=typeof success==='function'?success(result):success;
     notice(text||t('Сохранено.','已保存。'));
@@ -678,7 +816,7 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
     const headers=[t('Партия','货号'),codeLabel(),t('Дата','时间'),t('Валюта','币种'),t('Сумма','应收'),t('Оплачено','已付'),t('Остаток','待付')];
     if(agent())headers.push(t('Себестоимость','成本'),t('Прибыль','毛利'));
     headers.push(t('Комментарий','备注'));
-    return csv([headers,...visibleBills().map(b=>[ticket(findTicket(b.shipment_id)),b.customer_code,fmtDate(b.created_at),b.currency,
+    return csv([headers,...visibleBills().map(b=>[ticket(b),b.customer_code,fmtDate(b.created_at),b.currency,
       b.amount,b.paid,due(b),...(agent()?[b.cost,+(b.amount-b.cost).toFixed(2)]:[]),b.note])],'bills');
   }
   function printBill(id){
@@ -686,7 +824,7 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
     $('#fwStatement')?.remove();
     const node=document.createElement('article');
     node.id='fwStatement';node.className='fw-print';
-    node.innerHTML=(validLogo(ctx.logo)?'<img alt="" width="60" src="'+e(ctx.logo)+'">':'')+'<h2>'+e(ctx.brand)+'</h2><h3>'+e(ticket(findTicket(b.shipment_id)))+' · '+e(b.customer_code)+'</h3>'+
+    node.innerHTML=(validLogo(ctx.logo)?'<img alt="" width="60" src="'+e(ctx.logo)+'">':'')+'<h2>'+e(ctx.brand)+'</h2><h3>'+e(ticket(b))+' · '+e(b.customer_code)+'</h3>'+
       caption(fmtDate(b.created_at))+'<p>'+e(t('Сумма ','应付 '))+money(b.amount,b.currency)+'</p><p>'+e(t('Оплачено ','已付 '))+money(b.paid,b.currency)+'</p>'+
       '<strong>'+e(t('Остаток ','待付 '))+money(due(b),b.currency)+'</strong>'+equivalents(b)+'<p>'+e(b.note)+'</p><p>'+e(ctx.contact)+'</p>';
     root.append(node);print();
@@ -722,6 +860,11 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
     if(key==='security')return host.security();
     if(key==='reload')return sync(host.user,true);
     if(!enabled())return;
+    if(key==='jump'){
+      if(root.dataset.fwLoading||!remoteList())return;
+      offset=Math.max(+id||0,0);
+      return fetchWork(false,true);
+    }
     if(child()){
       const p=packages().find(x=>+x.id===+id);
       if(key==='deleteNumber'&&p&&!p.received_at&&!work.offline)return confirmAction(t('Удалить номер ','确定删除单号 ')+p.tracking_number+'?',
@@ -744,13 +887,15 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
         return confirmAction(t('Отклонить заявки: ','确认拒绝申请数 ')+requestIds.length+'?',()=>post('dispatch',{requestIds,action:'decline'},'requests'));
       }
       case 'detail':return host.detail(+id);
-      case 'clear':selected.clear();return updateList();
+      case 'clear':clearSelection();return updateList();
+      case 'unpick':selected.delete(+id);selectedRows.delete(+id);return updateList();
+      case 'clearRequests':chosenRequests.clear();requestRows.clear();return updateList();
       case 'select':{
-        selected.clear();
+        if(selected.size>=100)throw Error('AGENT_TOO_MANY');
         for(const box of root.querySelectorAll('[data-fw-pick]')){
           const p=packages().find(row=>+row.id===+box.dataset.fwPick);
           if(!p||!ready(p))continue;
-          selected.add(+p.id);if(selected.size>=100)break;
+          captureRow(p,true);if(selected.size>=100)break;
         }
         updateList();if(!selected.size)throw Error('SELECT');return;
       }
@@ -769,7 +914,7 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
         b.amount.value=(cost*(1+rate/100)+Number(b.packing.value)+Number(b.insurance.value)+Number(b.other.value)).toFixed(2);
         updatePrice(f);return;
       }
-      case 'clearLogo':brandLogo='';$('#fwLogo').hidden=true;$('#fwLogo').removeAttribute('src');root.querySelector('[data-fw-logo]').value='';return;
+      case 'clearLogo':brandLogo='';draftFields.set('settings:',draftFields.get('settings:')||{});$('#fwLogo').hidden=true;$('#fwLogo').removeAttribute('src');root.querySelector('[data-fw-logo]').value='';return;
     }
   }
   function submit(f){
@@ -803,11 +948,11 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
           t('Дубликатов: ','重复 ')+(r.duplicates?.length||0)+' · '+t('Со склада: ','已到仓 ')+(r.matchedCount||0));
       }
       case 'direct':{
-        const packageIds=picked(),ps=packages().filter(p=>selected.has(+p.id));
+        const packageIds=picked(),ps=selectedParcels();
         if(!ps.every(ready)||packageIds.length!==ps.length)throw Error('SAME');
         const codes=[...new Set(ps.map(responsible))].join(', ');
         return confirmAction(t('Передать на склад одной партией? Посылок: ','确认将所选货物合为一票提交仓库？共 ')+ps.length+' · '+codes,
-          ()=>post('dispatch',{packageIds,note:values.note},'tickets',t('Отправлено на склад.','已提交仓库，等待出库。')));
+          ()=>post('dispatch',{packageIds,owners:ps.map(p=>+p.customer_id),note:values.note},'tickets',t('Отправлено на склад.','已提交仓库，等待出库。')));
       }
       case 'dispatch':{
         const requestIds=[...chosenRequests];if(!requestIds.length)throw Error('SELECT');
@@ -846,7 +991,7 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
       try{
         const v=await (isLogo?image(file):parseFile(file));
         if(token!==session||pane!==view||!el.isConnected)return;
-        if(isLogo){brandLogo=v;$('#fwLogo').src=v;$('#fwLogo').hidden=false}
+        if(isLogo){brandLogo=v;draftFields.set('settings:',draftFields.get('settings:')||{});$('#fwLogo').src=v;$('#fwLogo').hidden=false}
         else{importRows=v;render()}
       }catch(err){
         if(!isLogo){importRows=[];render()}
@@ -854,13 +999,17 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
       }finally{if(submitButton)submitButton.disabled=false}
       return;
     }
-    if(el.hasAttribute('data-fw-client')){clientFilter=el.value;return updateList()}
+    editDraft(el);
+    if(el.hasAttribute('data-fw-client')){clientFilter=el.value;return remoteList()?query():updateList()}
+    if(el.hasAttribute('data-fw-status')){stateFilter=el.value;return query()}
     if(el.hasAttribute('data-fw-period')){month=el.value;return updateList()}
     const pick=el.dataset.fwPick||el.dataset.fwReq;
     if(pick){
       const set=el.dataset.fwPick?selected:chosenRequests;
       if(el.checked&&set.size>=100){el.checked=false;throw Error('AGENT_TOO_MANY')}
-      if(el.checked)set.add(+pick);else set.delete(+pick);
+      if(el.dataset.fwPick)captureRow(packages().find(p=>+p.id===+pick),el.checked);
+      else if(el.checked){set.add(+pick);requestRows.set(+pick,requests().find(r=>+r.id===+pick))}
+      else{set.delete(+pick);requestRows.delete(+pick)}
       updateList();
     }
   }
@@ -872,15 +1021,20 @@ const pages={home,clients:clientList,review,edit:editClient,create:editClient,in
     const el=ev.target;
     if(el.name==='code'&&el.closest('.fw-mark')&&!ev.isComposing)previewMark(el);
     if(child()&&el.name==='tracking')draft=el.value;
+    else editDraft(el);
     if(el.hasAttribute('data-fw-filter')){
       filter=el.value;
       if(ev.isComposing)return;
+      if(remoteList())return query(250);
       const pos=el.selectionStart;updateList();
       const box=root.querySelector('[data-fw-filter]');box?.focus({preventScroll:true});box?.setSelectionRange(pos,pos);
     }
     if(el.form?.dataset.fwForm==='bill')updatePrice(el.form);
   });
-  root.addEventListener('compositionend',ev=>{if(ev.target.name==='code'&&ev.target.closest('.fw-mark'))previewMark(ev.target)});
+  root.addEventListener('compositionend',ev=>{
+    if(ev.target.name==='code'&&ev.target.closest('.fw-mark'))previewMark(ev.target);
+    if(ev.target.hasAttribute('data-fw-filter')&&remoteList()){filter=ev.target.value;query(250)}
+  });
   root.addEventListener('change',ev=>change(ev.target).catch(err=>notice(errorText(err),true)));
   root.addEventListener('submit',ev=>{
     ev.preventDefault();ev.stopPropagation();

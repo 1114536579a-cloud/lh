@@ -42,7 +42,23 @@ class ApiError extends Error {
   }
 }
 
-async function api(route, { method = 'GET', body } = {}) {
+// Coalesce duplicate reads only while in flight. Never retain a response after
+// completion or share it across a write or a login revision.
+const currentReads=new Map();
+function api(route, options={}) {
+  const method=options.method||'GET';
+  if(method!=='GET'){
+    currentReads.clear();
+    return requestOnce(route,options).finally(()=>currentReads.clear());
+  }
+  if(!/^(dashboard|packages|shipments|notifications|workflow-capabilities|shipment-cases|center)(\?|$)/.test(route))return requestOnce(route,options);
+  const key=sessionRevision+'|'+route;
+  if(currentReads.has(key))return currentReads.get(key).then(row=>structuredClone(row));
+  const job=requestOnce(route,options).finally(()=>{if(currentReads.get(key)===job)currentReads.delete(key)});
+  currentReads.set(key,job);
+  return job;
+}
+async function requestOnce(route, { method = 'GET', body } = {}) {
   let response;
   try {
     response = await session.fromPartition(partition).fetch(baseUrl + '/api/' + route, {
@@ -426,12 +442,12 @@ function bindHandlers() {
   handle('load', getSnapshot);
   handle('forwarder:request', async (action, body) => {
     const reads = ['context','work'];
-    const writes = ['clients','decide','settings','invite','assign','dispatch','bill','submit'];
+    const writes = ['clients','decide','settings','invite','assign','dispatch','bill','submit','work'];
     if (!reads.includes(action) && !writes.includes(action)) throw new ApiError(400);
-    if (writes.includes(action) && (!body || typeof body !== 'object' || JSON.stringify(body).length > 220000)) throw new ApiError(400);
+    if (writes.includes(action) && !(action==='work' && body==null) && (!body || typeof body !== 'object' || JSON.stringify(body).length > 220000)) throw new ApiError(400);
     const revision = sessionRevision;
     try {
-      const result = await api('forwarder/' + action, reads.includes(action) ? {} : {method:'POST',body});
+      const result = await api('forwarder/' + action, reads.includes(action) && !(action==='work' && body!=null) ? {} : {method:'POST',body});
       if(revision!==sessionRevision)throw new ApiError(401);
       return result;
     } catch(error) {

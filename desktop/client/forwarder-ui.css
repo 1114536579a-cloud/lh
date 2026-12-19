@@ -95,3 +95,16 @@ body[data-portal=client] #packageRows button.remove-parcel{display:inline-flex!i
 .fw .fw-mark .fw-mark-error{color:#b12a30}
 .fw .fw-composite:has(input[aria-invalid=true]){border-color:#bb3039}
 @media(max-width:440px){.fw .fw-prefix{padding:8px;gap:4px}.fw .fw-composite input[name=code]{padding:9px 7px}}
+.fw .fw-card{scroll-margin-top:110px}
+.fw .fw-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:7px}
+.fw .fw-pager span{font-size:13px;color:#324d6d;font-weight:700;font-variant-numeric:tabular-nums}
+.fw .fw-pager button{min-height:40px;min-width:38px;padding:8px;font-size:13px}
+.fw .fw-pager button:disabled{opacity:.45;cursor:default}
+.fw .fw-search:has([data-fw-status]){grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr)}
+.fw[data-fw-loading] .fw-card{cursor:progress}
+.fw[data-fw-loading] .fw-card :is(.fw-item,.fw-row,.fw-pager,.fw-fold,.fw-select-tools){pointer-events:none;opacity:.45}
+.fw[data-fw-loading] .fw-card .fw-head:after{content:'';width:13px;height:13px;border-radius:50%;border:2px solid #caddf7;border-top-color:#1353ab;animation:fw-spin .75s linear infinite}
+@keyframes fw-spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.fw[data-fw-loading] .fw-card .fw-head:after{animation:none}}
+@media(max-width:850px){.fw .fw-search:has([data-fw-status]){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fw .fw-search:has([data-fw-status]) input{grid-column:1/-1}.fw .fw-search select{max-width:100%}}
+@media(max-width:440px){.fw .fw-pager{gap:4px}.fw .fw-pager button{min-width:31px;min-height:43px;padding:6px;font-size:12px}.fw .fw-pager span{font-size:12px}}
