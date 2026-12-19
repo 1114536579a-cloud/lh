@@ -1,0 +1,45 @@
+name: Stage verified Cargo 1.3.0 files
+on:
+  push:
+    branches: [stage-cargo-1226-130]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 50505432400
+          merge-multiple: true
+          path: files
+      - name: Match update digests and add to draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd files
+          test "$(gh run view 50505432400 --json conclusion,headSha --jq '.conclusion + "-" + .headSha')" = 'success-5dc8a4ae386e5856a8cef7ccc39e5abed68e2c1b'
+          test "$(gh release view client-v1.3.0 --json isDraft,databaseId --jq 'select(.isDraft)|.databaseId')" = '489204656'
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,base64
+          win='Cargo-1226-Windows-1.3.0-x64.exe'
+          mac='Cargo-1226-macOS-1.3.0-arm64.'
+          expected={win,win+'.blockmap',mac+'dmg',mac+'zip',mac+'zip.blockmap','latest.yml','latest-mac.yml'}
+          assert set(p.name for p in Path('.').iterdir())==expected
+          for f in sorted(expected):
+              d=Path(f).read_bytes()
+              print(f,len(d),hashlib.sha256(d).hexdigest())
+              if f.endswith(('.exe','.zip','.dmg')):
+                  manifest=Path('latest.yml' if f==win else 'latest-mac.yml').read_text()
+                  assert base64.b64encode(hashlib.sha512(d).digest()).decode() in manifest
+                  assert f in manifest
+          PY
+          gh release upload client-v1.3.0 ./*
+
+
