@@ -97,7 +97,9 @@ async function secureLoad() {
     if (sessionRevision !== revision || account.user?.id !== owner.id || account.user.role !== 'customer') {
       throw new ApiError(401);
     }
-    const results = await Promise.allSettled([api('dashboard'), api('packages'), api('shipments'), workflowCapabilities()]);
+    const results = await Promise.allSettled(account.user.isChild
+      ? [api('dashboard'), api('packages'), {shipments:[],total:0}, unavailable]
+      : [api('dashboard'), api('packages'), api('shipments'), workflowCapabilities()]);
     const failures = results.filter(result => result.status === 'rejected').map(result => result.reason);
     const identityError = failures.find(error => error?.status === 401 || error?.status === 403);
     if (identityError) throw identityError;
@@ -404,6 +406,32 @@ function bindHandlers() {
   }, false);
   handle('me', async () => verifyCustomer(await api('me')), false);
   handle('load', getSnapshot);
+  handle('forwarder:request', async (action, body) => {
+    const reads = ['context','work'];
+    const writes = ['clients','decide','settings','invite','assign','dispatch','bill','submit'];
+    if (!reads.includes(action) && !writes.includes(action)) throw new ApiError(400);
+    if (writes.includes(action) && (!body || typeof body !== 'object' || JSON.stringify(body).length > 220000)) throw new ApiError(400);
+    const revision = sessionRevision;
+    try {
+      const result = await api('forwarder/' + action, reads.includes(action) ? {} : {method:'POST',body});
+      if(revision!==sessionRevision)throw new ApiError(401);
+      return result;
+    } catch(error) {
+      const code=error.payload?.code;
+      if (/^[A-Z0-9_]{2,80}$/.test(code||'')) throw new ApiError(error.status,code);
+      throw error;
+    }
+  });
+  handle('forwarder:csv', async rows => {
+    if(!Array.isArray(rows)||rows.length>50000||rows.some(row=>!Array.isArray(row)||row.length>20||
+       row.some(cell=>!['number','string'].includes(typeof cell)||String(cell).length>2000)))throw new ApiError(400);
+    const revision=sessionRevision;
+    const csv='\uFEFF'+rows.map(row=>row.map(escapeCsv).join(',')).join('\r\n');
+    const target=await dialog.showSaveDialog(win,{defaultPath:'Cargo-1226.csv',filters:[{name:'CSV',extensions:['csv']}]});
+    if(target.canceled||!target.filePath||revision!==sessionRevision)return {saved:false};
+    await fs.promises.writeFile(/\.csv$/i.test(target.filePath)?target.filePath:target.filePath+'.csv',csv,'utf8');
+    return {saved:true};
+  });
   handle('apply', input => {
     const phone = String(input.phone || input.contact || '').replace(/[\s()-]/g, '');
     if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw new ApiError(400, 'PHONE_INVALID');

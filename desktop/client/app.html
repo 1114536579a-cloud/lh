@@ -6,8 +6,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Cargo-1226</title>
   <link rel="stylesheet" href="app.css">
+  <script defer src="forwarder-qr.js"></script>
+  <script defer src="forwarder-ui.js"></script>
   <script defer src="app.js"></script>
-<link rel="stylesheet" href="center.css"><script defer src="center.js"></script></head>
+<link rel="stylesheet" href="center.css"><link rel="stylesheet" href="forwarder-ui.css"><script defer src="center.js"></script></head>
 <body>
   <svg aria-hidden="true" width="0" height="0" class="symbols"><defs><symbol id="stat-total" viewBox="0 0 24 24"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5V13"/></svg></symbol><symbol id="stat-pending" viewBox="0 0 24 24"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 6v6l4 2"/></svg></symbol><symbol id="stat-warehouse" viewBox="0 0 24 24"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 21V8l10-5 10 5v13H2Zm5 0V11h10v10M7 15h10"/></svg></symbol><symbol id="stat-dispatched" viewBox="0 0 24 24"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17H2V5h12v12H8M14 9h4l4 5v3h-2m-6 0h2M8 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm12 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z"/></svg></symbol><symbol id="stat-exceptions" viewBox="0 0 24 24"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 7v6m0 4v.2"/></svg></symbol></defs></svg>
   <section class="auth" id="auth">
@@ -50,6 +52,7 @@
     <aside class="sidebar">
       <div class="brand"><img src="icon.png" alt=""><div><b>Cargo-1226</b><small data-t="clientPortal">Кабинет клиента</small></div></div>
       <nav id="nav">
+        <button data-view="forwarder" id="fwNav" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M16 4a4 4 0 0 1 0 7M18 14a6 6 0 0 1 4 6"/></svg><span></span></button>
         <small data-t="overviewGroup"></small>
         <button data-view="home"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span data-t="home">Обзор</span></button>
         <button data-view="packages"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5V13"/></svg><span data-t="packages">Посылки</span></button>
@@ -76,7 +79,9 @@
       <section class="page">
         <header class="page-title"><div><h1 id="viewTitle"></h1><p class="muted" id="viewHelp"></p></div><button class="btn primary" id="pageAdd" data-dialog="addDialog" data-write data-t="add">Добавить номера</button></header>
         <div id="globalMsg" class="feedback notice" role="status" hidden></div>
+        <section id="forwarder" class="view fw" hidden></section>
         <section id="home" class="view">
+          <div id="fwEntry" class="fw" hidden></div>
           <div class="overview">
             <article class="hero">
               <div class="mark-info"><span data-t="mark">Маркировка клиента</span><strong id="heroMark"></strong><small data-t="markHelp"></small></div>

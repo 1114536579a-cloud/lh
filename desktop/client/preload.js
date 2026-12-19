@@ -7,6 +7,8 @@ const call = (name, ...args) => ipcRenderer.invoke(name, ...args).catch(error =>
 });
 
 contextBridge.exposeInMainWorld('client', {
+  forwarder: (action, body) => call('forwarder:request', action, body),
+  forwarderCsv: rows => call('forwarder:csv', rows),
   recoverByPhone: language => call('phone:recover', language),
   paymentContact: () => call('payment:contact'),
   center: input=>call('center',input),

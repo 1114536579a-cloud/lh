@@ -1,6 +1,9 @@
 'use strict';
 
 const copy = {
+  forwarder: ['Клиенты и отправки','客户与发货'],
+  forwarderHelp: ['Заявки, посылки и расчёты','开户审核、包裹与账单'],
+  waitingAgent: ['Заявка передана экспедитору. Отслеживайте решение в разделе отправок.','已提交给货代审核，可在发货申请中查看进度。'],
   rememberCode:['Запомнить код','记住账号'],rememberPass:['Запомнить пароль','记住密码'],autoEnter:['Входить автоматически','自动登录'],
   authTitle: ['Доставка из Китая под контролем', '中国发货，全程可查'],
   authIntro: ['Добавьте трек-номера, выберите посылки на складе и оформите отправку.', '添加快递单号，跟踪到仓状态，选择货件合并发货。'],
@@ -334,6 +337,7 @@ const bucket = {
 };
 const viewHelp = { tickets: 'ticketsHelp', messages: 'messagesHelp', home: 'homeHelp', packages: 'packagesHelp', shipments: 'shipmentsHelp', caseCenter: 'caseCenterHelp', account: 'accountHelp' };
 
+viewHelp.forwarder='forwarderHelp';
 const items = () => state.data?.packages.packages || [];
 const shipments = () => state.data?.shipments.shipments || [];
 const readOnly = () => !state.user || state.syncing || state.syncError || !state.data || !!state.data.offline;
@@ -345,7 +349,7 @@ const stageOf = shipment => shipment.stage || shipment.status;
 const stageLabel = stage => stage === 'ready' ? 'readyHandover' : stage;
 const mark = shipment => shipment?.customer_code || state.user?.customerCode || '—';
 const supportsShipment = item => !!item && bucket.ready.includes(item.status);
-const supportsDelete = item => !!item && bucket.pending.includes(item.status);
+const supportsDelete = item => !!item && !item.received_at && bucket.pending.includes(item.status);
 const formatWeight = weight => weight == null ? '—' : e(weight) + ' ' + t('weightUnit');
 
 function badge(key, packageStatus = false) {
@@ -393,6 +397,7 @@ function empty(key = 'nothing') {
 function titleAndToolbar() {
   text('#viewTitle', t(state.view));
   text('#viewHelp', t(viewHelp[state.view]));
+  if(state.view==='forwarder')window.cargoForwarder?.title();
   $('#pageAdd').hidden = !['home', 'packages'].includes(state.view);
   for (const view of $$('.view')) view.hidden = view.id !== state.view;
   for (const button of $$('#nav [data-view]')) {
@@ -402,6 +407,8 @@ function titleAndToolbar() {
 }
 
 function go(view) {
+  if(window.cargoForwarder?.child&&view!=='account')view='forwarder';
+  if(view==='forwarder' && !window.cargoForwarder?.enabled)return;
   if (!viewHelp[view]) return;
   state.view = view;
   titleAndToolbar();
@@ -687,6 +694,7 @@ function render() {
 }
 
 function showAuth() {
+  window.cargoForwarder?.reset();
   window.customerCenter?.reset();
   state.revision++;
   state.detail = null;
@@ -731,6 +739,8 @@ function enter(user) {
   }
   $('#auth').hidden = true;
   $('#workspace').hidden = false;
+  window.cargoForwarder?.start({user,show:()=>go('forwarder'),home:()=>go('home'),refresh:()=>refresh({skipForwarder:true}),detail:id=>detail('package',id),
+    security:()=>go('account'),logout:()=>$('#logout').click(),add:data=>window.client.add(data),remove:id=>window.client.remove(id)});
   feedback('#globalMsg', user.mustChangePassword ? t('temporaryPassword') : '', 'info');
   go(user.mustChangePassword ? 'account' : 'home');
   render();
@@ -749,7 +759,7 @@ function errorKey(error) {
   return 'genericError';
 }
 
-async function refresh({ announce = false } = {}) {
+async function refresh({ announce = false, skipForwarder=false } = {}) {
   if (state.syncing || !state.user || state.user.resetRequired) return;
   const revision = state.revision;
   state.syncing = true;
@@ -790,6 +800,8 @@ async function refresh({ announce = false } = {}) {
     if (revision === state.revision) {
       state.syncing = false;
       render();
+      if(state.user?.isChild&&state.data?.offline)window.cargoForwarder?.childHome(state.user,items());
+      else if(!skipForwarder&&!readOnly())void window.cargoForwarder?.sync(state.user,announce);
       if (state.view === 'caseCenter' && !readOnly()) void loadCases();
       if (announce) window.customerCenter?.refresh();
       if (announce && !readOnly()) {
@@ -877,7 +889,7 @@ function logDescription(note) {
 }
 
 function renderPackageDetail(result) {
-  const item = result.detail.package, quote = result.quote?.quote;
+  const item = result.detail.package, quote = window.cargoForwarder?.child ? null : result.quote?.quote;
   const photos = result.gallery?.photos || [];
   const timeline = result.detail.events || [];
   const dispatchedAt = timeline.find(event => event.status === 'dispatched')?.created_at;
@@ -898,7 +910,7 @@ function renderPackageDetail(result) {
     + '<div class="facts"><div><span>' + t('arrived') + '</span><b>' + intakeTime + '</b></div>'
     + '<div><span>' + t('sentAt') + '</span><b>' + date(dispatchedAt) + '</b></div><div><span>' + t('weight')
     + '</span><b>' + formatWeight(item.weight_kg) + '</b></div></div>' + quoteBox
-    + (result.detail.shipment ? '<p><button type="button" class="text-button" data-shipment="' + Number(result.detail.shipment.id) + '">' + t('shipmentCode') + ' · ' + e(result.detail.shipment.ticket_number) + ' ›</button></p>' + quoteSummary(result.detail) : '')
+    + (!window.cargoForwarder?.child && result.detail.shipment ? '<p><button type="button" class="text-button" data-shipment="' + Number(result.detail.shipment.id) + '">' + t('shipmentCode') + ' · ' + e(result.detail.shipment.ticket_number) + ' ›</button></p>' + quoteSummary(result.detail) : '')
     + '<section class="gallery"><h3>' + t('photos') + '</h3>' + (photosHtml.length ? '<div class="gallery-items">' + photosHtml.join('') + '</div>' : '')
     + (photos.length !== photosHtml.length ? '<p class="muted">' + t('photoUnavailable') + '</p>' : '')
     + (!photos.length ? '<p class="muted">' + t('noPhotos') + '</p>' : '') + '</section>'
@@ -1296,15 +1308,16 @@ handleForm('requestForm', 'requestMsg', async values => {
   if (!packageIds.length || packageIds.some(id => !supportsShipment(findPackage(id)))) {
     return feedback('#requestMsg', t('selectionChanged'));
   }
-  await window.client.ship({ packageIds, note: values.note.trim() });
+  const response=await window.client.ship({ packageIds, note: values.note.trim() });
   state.selection.clear();
+  state.selectedPackages.clear();
   state.shipmentFilter = '';
   $('#shipmentFilter').value = '';
   $('#shipmentSearch').value = '';
   $('#requestDialog').close();
-  go('shipments');
+  if(response?.pendingAgent)window.cargoForwarder?.open('requests');else go('shipments');
   await refresh();
-  feedback('#globalMsg', t('requestSent'), 'success');
+  feedback('#globalMsg', t(response?.pendingAgent?'waitingAgent':'requestSent'), 'success');
 });
 
 document.addEventListener('click', event => {
@@ -1316,12 +1329,14 @@ document.addEventListener('click', event => {
     localStorage.setItem('lang', lang);
     for (const message of $$('.feedback')) feedback('#' + message.id, '');
     translateStatic();
+    window.cargoForwarder?.localize();
     window.customerCenter?.refresh();
     renderAddCounter();
     render();
     return;
   }
   if ('invoice' in data) {
+    if(window.cargoForwarder?.child)return go('forwarder');
     button.closest('dialog')?.close();
     state.view = 'tickets';
     titleAndToolbar();

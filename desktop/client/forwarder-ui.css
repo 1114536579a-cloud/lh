@@ -1,0 +1,83 @@
+/* Forwarder workspace shared by the authenticated clients */
+.fw[hidden], .fw [hidden], #fwNav[hidden], #fwStatement {display:none!important}
+.fw {color:#102944;min-width:0;max-width:100%;font-size:14px;line-height:1.5;overflow-wrap:anywhere;--line:#d8e3ee;--muted:#536983;--accent:#115ac4}
+.fw * {box-sizing:border-box;min-width:0}
+.fw :is(h2,h3,p,label,small,article,section,details,form){margin:0;padding:0;letter-spacing:0;color:inherit}
+.fw h2{font-size:22px}.fw h3{font-size:18px}
+.fw p, .fw small {font-weight:400;color:var(--muted)}
+.fw small{display:block;font-size:13px;margin-top:3px}
+.fw button{cursor:pointer;width:auto;height:auto;min-height:40px;max-width:100%;font:inherit;line-height:1.3;font-weight:600;white-space:normal;box-shadow:none;border-radius:10px;background:white;border:1px solid var(--line);padding:9px 14px;color:#194978}
+.fw button:hover{background:#f1f6fe;border-color:#9bb9da}
+.fw button:focus-visible{outline:3px solid #3daae0;outline-offset:2px}
+.fw .fw-primary,.fw button[aria-current="page"]{background:var(--accent);border-color:var(--accent);color:white}
+.fw .fw-primary:hover{background:#00439d}.fw .fw-danger{color:#ae3137}
+.fw button:disabled,.fw[aria-busy=true] button{opacity:.62;cursor:wait}
+.fw :is(.fw-entry,.fw-head,.fw-actions,.fw-select-tools,.fw-tabs,.fw-row,.fw-item,.fw-entry>div){display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.fw :is(.fw-entry,.fw-head,.fw-row,.fw-item){justify-content:space-between;gap:14px}
+.fw-entry img{width:48px;height:48px;border-radius:12px;object-fit:contain}
+.fw .fw-entry,.fw .fw-card,.fw .fw-intro,.fw .fw-invoice,.fw.fw-confirm{border-radius:18px;background:white;padding:22px;border:1px solid var(--line);box-shadow:0 4px 20px #20496908}
+.fw .fw-entry,.fw .fw-tabs{margin-bottom:14px}
+.fw .fw-tabs{gap:5px}.fw .fw-tabs button{padding:8px 10px;font-size:13px}
+.fw-count{display:inline-block;font-size:12px;margin-left:5px;background:#fee3be;color:#814518;padding:2px 6px;border-radius:18px}
+.fw .fw-intro{background:linear-gradient(115deg,#0c2340,#164977);color:white;border:0}
+.fw .fw-paths,.fw .fw-grid,.fw .fw-tiles,.fw .fw-search,.fw .fw-invite{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.fw .fw-paths{margin-top:18px}.fw .fw-paths section{display:flex;flex-direction:column;gap:12px;color:#102944;padding:18px;border-radius:14px;background:white;border-top:4px solid #659fff}
+.fw .fw-paths section+section{border-color:#32bfad}
+.fw .fw-paths strong{font-size:17px}.fw .fw-paths button{align-self:start;margin-top:auto}
+.fw .fw-tiles{grid-template-columns:repeat(4,minmax(0,1fr));margin:14px 0}
+.fw .fw-tiles button{text-align:left;padding:15px;border-radius:14px}
+.fw .fw-tiles b{display:block;font-size:25px;color:#0b365e}
+.fw .fw-tiles span{font-weight:400;color:var(--muted);font-size:13px}
+.fw :is(.fw-card,form,.fw-pick,.fw-invoice,.fw-invite>div:last-child){display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.fw form>button{justify-self:start}
+.fw label{display:grid;gap:6px;font-size:14px;font-weight:600}
+.fw :is(input,select,textarea){width:100%;background:#f8fafc;border:1px solid #c2d2e4;border-radius:10px;min-height:43px;color:#102944;padding:10px 12px;font:inherit;font-weight:400;box-shadow:none}
+.fw textarea{resize:vertical;min-height:125px}
+.fw input[type=checkbox]{accent-color:var(--accent);min-height:20px;height:20px;width:20px;flex:0 0 20px;cursor:pointer}
+.fw .fw-search{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.fw .fw-search select{max-width:320px}
+.fw :is(.fw-row,.fw-item,.fw-fold){border-top:1px solid #e1e9f2;padding:14px 0 0}
+.fw .fw-item label,.fw .fw-request{display:flex;gap:12px;align-items:center;cursor:pointer}
+.fw .fw-request{align-items:start}.fw .fw-request>input{margin-top:18px}.fw .fw-request>details{flex:1}
+.fw .fw-fold summary{cursor:pointer;font-weight:600;padding:5px 0}
+.fw .fw-fold[open]>*+*,.fw .fw-lines>*+*{margin-top:10px}
+.fw .fw-lines,.fw .fw-preview{max-height:380px;overflow:auto;padding:12px;background:#f7fafc;border-radius:12px}
+.fw .fw-status{display:inline-block;border-radius:16px;font-size:12px;font-weight:600;color:#824511;background:#fff2da;padding:4px 10px}
+.fw .fw-good{background:#dcf5ef;color:#0c675a}.fw .fw-bad{background:#fde8ed;color:#9f2839}
+.fw .fw-pick,.fw .fw-totals,#fwNotice{background:#ecf4ff;border-radius:12px;padding:14px;color:#0c457e}
+#fwNotice{margin-bottom:14px;font-weight:600;color:#075849;background:#dcf5ef}
+#fwNotice.fw-error{background:#ffe5e5;color:#942232}
+.fw .fw-empty{padding:20px;border-radius:12px;text-align:center;background:#f6f9fc}
+.fw .fw-invite{grid-template-columns:220px minmax(0,1fr);align-items:center}
+.fw .fw-qr,.fw .fw-label{text-align:center;justify-self:center;max-width:100%}
+.fw .fw-qr svg{width:100%;max-width:220px;height:auto}
+.fw .fw-label svg{max-width:100%;height:auto;display:block;margin:auto}
+.fw.fw-confirm{width:min(430px,92vw);margin:auto;max-height:90vh}
+.fw-confirm::backdrop{background:#08213b8a}.fw.fw-confirm p{margin:18px 0}
+body[data-fw=child] :is(#appBottomNav,.client-mobile-tabs,#pageAdd,.client-mobile-logout,#clientSync,#account>.settings-card:first-child,#nav>*:not(#fwNav):not([data-view=account]),.client-sidebar .client-tabs>*:not(#fwNav),[data-screen]:not(#forwarder),.cc-bar,.cc-home-links){display:none!important}
+body[data-fw=child] .fw-simple{margin-bottom:14px;display:grid;gap:16px}
+body[data-fw=child] .fw-simple p{color:#d0e6ff}
+body[data-fw=child] .fw-simple strong{font-size:22px}
+body[data-fw=child] .fw-simple textarea{min-height:84px;background:white}
+body[data-fw=child] .fw-simple button[type=submit]{background:#1c6ef8;border-color:#659fff}
+body[data-fw=child] .client-topbar{justify-content:end}
+body[data-fw=child] #forwarder{max-width:900px;margin-inline:auto}
+body[data-fw=child] #account{grid-template-columns:minmax(0,1fr)}
+body[data-portal=client] #packageRows button.remove-parcel{display:inline-flex!important;align-items:center;min-height:34px;padding:5px 10px;border-radius:9px;border:1px solid #efbaba;background:#fff2f2;color:#982b39}
+@media(max-width:760px){
+ .fw .fw-entry,.fw .fw-card,.fw .fw-intro,.fw .fw-invoice{padding:14px;border-radius:14px}
+ .fw h2{font-size:20px}.fw .fw-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .fw .fw-tabs button{flex:1 1 28%;padding:8px 4px;min-height:44px}
+ .fw button{min-height:44px;padding:10px}
+ .fw :is(.fw-paths,.fw-grid,.fw-invite,.fw-search){grid-template-columns:minmax(0,1fr);gap:10px}
+ .fw .fw-paths section{padding:13px;gap:8px}
+ .fw .fw-paths button,.fw form>button{width:100%}
+ .fw .fw-search select{max-width:100%}
+ .fw :is(input,select,textarea){font-size:16px}
+}
+@media print{
+ body:has(.fw-print) *:not(:has(.fw-print)):not(.fw-print):not(.fw-print *){display:none!important}
+ body:has(.fw-print) :has(.fw-print){display:block!important;position:static!important;padding:0!important;margin:0!important;border:0!important;box-shadow:none!important;overflow:visible!important;height:auto!important}
+ .fw .fw-print,#fwStatement{display:block!important;background:white!important;color:#000!important;padding:12px;break-inside:avoid}
+}
+
