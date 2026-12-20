@@ -1,4 +1,265 @@
 'use strict';
+// Keep this block identical in the client and portal. Private images are loaded on demand.
+(() => {
+  'use strict';
+  const desktop = !!window.client?.center;
+  const tr = (ru, zh) => document.documentElement.lang.startsWith('zh') ? zh : ru;
+  const h = value => String(value ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const valid = n => Number.isSafeInteger(+n) && +n > 0;
+  const child = () => !!window.cargoForwarder?.child;
+  const date = raw => {
+    if (!raw) return '';
+    const s = String(raw).replace(' ', 'T');
+    const d = new Date(/(?:Z|[+-]\d\d:?\d\d)$/i.test(s) ? s : s + 'Z');
+    return Number.isFinite(+d) ? d.toLocaleString(tr('ru-RU','zh-CN'), {dateStyle:'medium',timeStyle:'short'}) : '';
+  };
+  const kindName = k => ({
+    cargo:tr('Фото груза','货物照片'), weight:tr('Взвешивание','称重照片'), sheet:tr('Расчёт по партии','整票报价单'),
+    bank:tr('Карта российского банка','俄罗斯银行卡'), wechat:tr('WeChat Pay','微信支付'),
+    alipay:tr('Alipay','支付宝'), usdt:'USDT'
+  })[k] || '';
+  const categories = ['cargo','weight'];
+  const btn = (role, name, attrs='') => '<button type="button" class="tc-btn" data-tc="' + role + '" ' + attrs + '>' + h(name) + '</button>';
+  const warn = text => text ? '<div class="tc-warn">' + h(text) + '</div>' : '';
+  const sheetWarning = q => q?.needsRefresh ? tr('Архивный расчёт для прежнего номера ', '这张报价单使用原货号 ')
+    + (q.originalTicket || '—') + tr('. Перед оплатой уточните сумму у менеджера.', '，付款前请向客服确认金额。') : '';
+  function files(d) {
+    if (child() || !valid(d?.shipment?.id)) return '';
+    const id = Number(d.shipment.id);
+    const changes = (d.ticketHistory || []).filter(x => x.from && x.to && x.from !== x.to);
+    const history = changes.length ? '<details class="tc-history"><summary>' + tr('Номер партии изменён','货号已变更') + ' · '
+      + h(d.shipment.ticket_number) + '</summary>' + changes.map(x => '<div>' + h(x.from) + ' → ' + h(x.to)
+        + ' <small>' + date(x.createdAt) + '</small></div>').join('') + '</details>' : '';
+    const tools = categories.map(k => {
+      const rows = (d.ticketPhotos || []).filter(x => x.kind === k && valid(x.id));
+      if (!rows.length) return '';
+      const weight = k === 'weight' && rows.length === 1 && +rows[0].weightKg > 0 ? ' · ' + rows[0].weightKg + tr(' кг',' 公斤') : '';
+      return btn(k, kindName(k) + ' (' + rows.length + ')' + weight, 'data-ticket-id="' + id + '"');
+    }).join('') + (d.quoteSheet ? (desktop ? '<button class="tc-btn" type="button" data-sheet="' + id + '">' + kindName('sheet') + '</button>'
+      : btn('sheet', kindName('sheet'), 'data-ticket-id="' + id + '"')) : '');
+    const issue = d.quoteUnavailable ? tr('Расчёт временно недоступен','报价单暂时无法查看') : sheetWarning(d.quoteSheet);
+    return history || tools || issue ? '<div class="tc-panel">' + history + (tools ? '<div class="tc-tools">' + tools + '</div>' : '') + warn(issue) + '</div>' : '';
+  }
+  function methods(data) {
+    const b = data?.bill, p = data?.paymentMethods;
+    if (child() || !b || !(+b.amount_cents > +(b.paid_cents || 0)) || b.status === 'cancelled'
+        || !valid(p?.version) || !Array.isArray(p.methods)) return [];
+    return p.methods.filter(m => m && m.enabled !== false && ['wechat','alipay','bank','usdt'].includes(m.kind) && /^[0-9a-f]{32}$/.test(m.id)
+      && (m.account || m.qr) && (m.kind !== 'usdt' || (m.network && m.account)));
+  }
+  function payment(id, data, cancelled) {
+    const list = methods(data);
+    if (cancelled || !valid(id) || !list.length) return '';
+    const names = Array.from(new Set(list.map(m => kindName(m.kind)))).join(' · ');
+    return '<div class="tc-panel tc-pay">' + btn('pay',tr('Способы оплаты','查看付款方式'),'data-ticket-id="' + (+id) + '"')
+      + '<small>' + names + '</small></div>';
+  }
+  const view = document.createElement('dialog');
+  view.id = 'ticket-view';
+  view.setAttribute('aria-labelledby','tc-heading');
+  document.body.append(view);
+  let state = null, revision = 0, expires;
+  function reset() {
+    state = null;
+    ++revision;
+    clearTimeout(expires);
+    view.replaceChildren();
+  }
+  function close() {
+    if (view.open) view.close();
+    reset();
+  }
+  view.addEventListener('close', () => { if (!view.open) reset(); });
+  const loading = () => tr('Загрузка…','加载中…');
+  const retry = () => btn('retry',tr('Обновить','刷新'));
+  function render(content) {
+    if (!state || child()) return close();
+    const title = state.kind === 'pay' ? tr('Способы оплаты','付款方式') : kindName(state.kind);
+    view.innerHTML = '<div class="tc-bar"><strong id="tc-heading">' + title + '</strong>'
+      + btn('close',tr('Закрыть','关闭')) + '</div><div class="tc-body">' + content + '</div>';
+    if (!view.open) view.showModal();
+    view.scrollTop = 0;
+  }
+  async function fetchData(id, detail) {
+    if (child() || !valid(id)) throw Error();
+    if (desktop) return window.client.center({id, detail});
+    const response = await fetch('/api/' + (detail ? 'shipments/' : 'center/') + id, {
+      cache:'no-store',credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(18000)
+    });
+    if (!response.ok) throw Error();
+    return response.json();
+  }
+  function errorNotice() {
+    return warn(tr('Данные недоступны или изменились. Обновите и проверьте ещё раз.','数据已变更或暂时无法读取，请刷新后再次核对。')) + retry();
+  }
+  function preview(url, alt, ipc, stamp) {
+    const image = view.querySelector('img');
+    image.alt = alt;
+    const onError = () => {
+      if (!image.isConnected || revision !== stamp) return;
+      if (state.kind === 'pay') return suspend();
+      image.closest('.tc-frame').innerHTML = errorNotice();
+      view.querySelector('[data-tc="save"], .tc-download')?.remove();
+    };
+    image.onerror = onError;
+    image.onload = () => image.closest('.tc-frame')?.querySelector('.tc-loading')?.remove();
+    if (desktop) {
+      window.client.ticketImage(ipc).then(result => {
+        if (image.isConnected && stamp === revision) image.src = result.data;
+      }).catch(onError);
+    } else image.src = url;
+  }
+  function gallery(index) {
+    const stamp = ++revision;
+    const {id,kind,rows,ticket} = state;
+    state.index = index;
+    const p = rows[index], count = rows.length, sheet = kind === 'sheet';
+    const url = '/api/shipments/' + id + (sheet ? '/quote-sheet/' + (+p.id) + '/image' : '/ticket-photos/' + (+p.id));
+    const name = String(sheet && p.originalTicket || ticket || id).replace(/[^A-Za-z0-9А-Яа-яЁё_-]/g,'_').slice(0,55)
+      + '-' + kind + '-' + p.id + (sheet && p.mimeType === 'image/png' ? '.png' : '.jpg');
+    const save = desktop ? btn('save',tr('Сохранить','保存照片')) : '<a class="tc-btn tc-download" href="' + url + '?download=1" download="'
+      + h(name) + '">' + tr('Скачать','下载') + '</a>';
+    const expiry = p.expiresAt && !p.locked ? tr('Скачайте до ','请在 ') + date(p.expiresAt) + tr('',' 前下载') : '';
+    const weight = !sheet && +p.weightKg > 0 ? ' · ' + h(p.weightKg) + tr(' кг',' 公斤') : '';
+    render('<div class="tc-meta"><b>' + h(ticket) + weight + '</b><small>' + date(p.createdAt) + '</small></div>'
+      + warn(sheet ? sheetWarning(p) : expiry) + (p.note ? '<p>' + h(p.note) + '</p>' : '')
+      + '<div class="tc-frame"><span class="tc-loading">' + loading() + '</span><img></div>'
+      + '<div class="tc-tools">' + (count > 1 ? btn('prev',tr('Назад','上一张')) + '<b>' + (index + 1) + ' / ' + count + '</b>'
+        + btn('next',tr('Далее','下一张')) : '') + btn('zoom',tr('Увеличить','放大')) + save + '</div><div role="status"></div>');
+    preview(url, kindName(kind) + ' ' + (index + 1), {kind:'photo',id,photoId:+p.id}, stamp);
+  }
+  // Never keep accounts or QR codes in the invoice DOM. Re-authorize each selection,
+  // expire an open view and discard payment information when the app is backgrounded.
+  function suspend() {
+    if (state?.kind !== 'pay') return;
+    ++revision;
+    clearTimeout(expires);
+    state = {kind:'pay',id:state.id,version:state.version,method:state.method,paused:true};
+    render(errorNotice());
+  }
+  function showPayment(data, wanted, oldVersion, stamp) {
+    const list = methods(data), version = Number(data.paymentMethods?.version);
+    const b = data.bill, id = state.id;
+    const changed = oldVersion && (oldVersion !== version || (wanted && !list.some(m => m.id === wanted)));
+    const chosen = wanted ? list.findIndex(m => m.id === wanted) : 0;
+    const method = list[chosen];
+    const contact = desktop ? btn('contact',tr('Написать менеджеру','联系客服')) :
+      '<a class="tc-btn" target="_blank" rel="noopener" href="https://t.me/cargo1226">' + tr('Написать менеджеру','联系客服') + '</a>';
+    const due = b ? (+b.amount_cents - +(b.paid_cents || 0)) / 100 : 0;
+    const head = '<div class="tc-meta"><b>' + h(data.ticket) + '</b>'
+      + (due > 0 ? '<strong>' + tr('Остаток ','待付 ') + due.toFixed(2) + ' ' + h(b.currency) + '</strong>' : '') + '</div>';
+    const lead = head + (changed ? warn(tr('Реквизиты изменились. Проверьте новые данные.','收款方式有变化，请核对最新信息。')) : '');
+    if (!method && list.length) return render(lead + '<div class="tc-tools">' + list.map(m => btn('select',
+      kindName(m.kind) + (m.label ? ' · ' + m.label : ''), 'data-key="' + m.id + '"')).join('') + '</div>');
+    if (!method) return render(lead + warn(tr('Оплата недоступна. Проверьте счёт или напишите менеджеру.',
+      '当前没有可用付款方式，请核对账单或联系客服。')) + '<div class="tc-tools">' + retry() + contact + '</div><div role="status"></div>');
+    state.version = version;
+    state.method = method.id;
+    state.validUntil = Date.now() + 120000;
+    expires = setTimeout(suspend, 120000);
+    const title = m => kindName(m.kind) + (m.label ? ' · ' + m.label : '');
+    const tabs = list.map(m => btn('select', title(m), 'data-key="' + m.id + '" aria-pressed="' + (m === method) + '"')).join('');
+    const crypto = method.kind === 'usdt';
+    const qr = method.qr && '<div class="tc-frame tc-qr"><span class="tc-loading">' + loading() + '</span><img></div>';
+    const value = (label, text) => text ? '<div class="tc-field"><small>' + label + '</small><bdi>' + h(text) + '</bdi></div>' : '';
+    const amount = !crypto && method.currency && data.equivalents?.[method.currency];
+    const methodMoney = !crypto && method.currency ? value(tr('Валюта оплаты','付款币种'),
+      (amount && +amount > 0 ? amount + ' ' : '') + method.currency) : '';
+    render(lead + '<div class="tc-tools">' + tabs + '</div><div class="tc-method">'
+      + (crypto ? '<strong class="tc-network">' + tr('Сеть USDT','USDT 网络') + ' · ' + h(method.network) + '</strong>'
+        + warn(tr('Уточните сумму USDT у менеджера. Сумма в USD не является суммой в USDT. Проверьте сеть и адрес.',
+          'USDT 金额请联系客服确认。请勿直接用美元金额转账，转账前核对网络和地址。')) : methodMoney)
+      + value(tr('Получатель','收款人'),method.holder)
+      + (method.account ? '<div class="tc-meta">' + value(crypto ? tr('Адрес','收款地址') : tr('Реквизиты','收款账号'),method.account)
+        + btn('copy',crypto ? tr('Скопировать адрес','复制地址') : tr('Копировать','复制账号')) + '</div>' : '')
+      + (qr || '') + (method.note ? '<p>' + h(method.note) + '</p>' : '') + '</div>'
+      + '<p>' + tr('Сверьте реквизиты перед оплатой. Не используйте старые снимки экрана.','请在付款前核对最新收款信息，不要使用旧截图。') + '</p>'
+      + '<div class="tc-tools">' + contact + retry() + '</div><div role="status" aria-live="polite"></div>');
+    if (qr) preview('/api/shipments/' + id + '/payment-methods/' + method.id + '/qr?v=' + version,
+      tr('QR-код для оплаты','收款码') + ' · ' + title(method), {kind:'qr',id,methodId:method.id,version}, stamp);
+  }
+  async function open(id, kind, selected, oldVersion) {
+    if (child() || !valid(id) || !['cargo','weight','sheet','pay'].includes(kind)) return;
+    const stamp = ++revision;
+    clearTimeout(expires);
+    state = {id,kind,version:oldVersion,loading:true};
+    render('<div role="status">' + loading() + '</div>');
+    try {
+      const data = await fetchData(id,kind !== 'pay');
+      if (stamp !== revision || !view.open) return;
+      if (child()) return close();
+      state.loading = false;
+      if (kind === 'pay') {
+        if (document.hidden) return suspend();
+        return showPayment(data,selected,oldVersion,stamp);
+      }
+      if (Number(data.shipment?.id) !== id) throw Error();
+      state.ticket = data.shipment.ticket_number || data.shipment.customer_code;
+      state.rows = kind === 'sheet' ? [data.quoteSheet].filter(x => valid(x?.id))
+        : (data.ticketPhotos || []).filter(x => x.kind === kind && valid(x.id));
+      if (!state.rows.length) throw Error();
+      gallery(0);
+    } catch {
+      if (revision === stamp) { state.loading = false; render(errorNotice()); }
+    }
+  }
+  async function action(button) {
+    if (!state || !view.open || child()) return close();
+    const role = button.dataset.tc;
+    const {kind,id,version,rows,index} = state;
+    if (role === 'close') return close();
+    if (role === 'retry' || role === 'select') return open(id,kind,button.dataset.key || state.method,version);
+    if (role === 'prev' || role === 'next') return gallery((index + (role === 'next' ? 1 : -1) + rows.length) % rows.length);
+    if (role === 'zoom') {
+      button.textContent = view.querySelector('.tc-frame').classList.toggle('tc-large') ?
+        tr('По размеру окна','适应窗口') : tr('Увеличить','放大');
+      return;
+    }
+    const notice = view.querySelector('[role="status"]');
+    button.disabled = true;
+    try {
+      if (role === 'contact') await window.client.paymentContact();
+      if (role === 'copy') {
+        if (Date.now() >= state.validUntil || document.hidden) return suspend();
+        const account = button.parentNode.querySelector('bdi').textContent;
+        await navigator.clipboard.writeText(account);
+        notice.textContent = tr('Скопировано','已复制');
+      }
+      if (role === 'save' && desktop && kind !== 'pay') {
+        const result = await window.client.ticketImage({kind:'photo',id,photoId:+rows[index].id,save:true});
+        notice.textContent = result.saved ? tr('Сохранено','已保存') : '';
+      }
+    } catch {
+      notice.textContent = role === 'contact' ? 'Telegram · @cargo1226' : role === 'copy'
+        ? tr('Выделите и скопируйте вручную.','请选中后手动复制。') : tr('Не удалось сохранить файл.','文件保存失败。');
+    } finally { button.disabled = false; }
+  }
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-logout],#logout')) return close();
+    const b = e.target.closest('[data-tc]');
+    if (!b || b.disabled) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (view.contains(b)) void action(b);
+    else void open(Number(b.dataset.ticketId),b.dataset.tc);
+  },true);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) suspend();
+    else resume();
+  });
+  let resumedAt = 0;
+  function resume() {
+    if (state?.kind !== 'pay' || document.hidden || state.loading) return;
+    if (!state.paused && Date.now() - resumedAt < 1000) return;
+    resumedAt = Date.now();
+    void open(state.id,'pay',state.method,state.version);
+  }
+  window.addEventListener('cargo-resume',resume);
+  window.addEventListener('pagehide',close);
+  new MutationObserver(close).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+  window.ticketKit = {files,payment,sheetWarning,close};
+})();
+'use strict';
 
 // Customer invoices and notifications share the main navigation and native detail dialogs.
 (() => {
@@ -9,6 +270,7 @@
   const html = value => String(value ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const count = value => Math.max(0, Number(value) || 0);
   const labels = {
+    ticket_renamed:['Номер партии изменён','货号已变更'], ticket_photo:['Фото партии','整票照片'], ticket_photo_expiring:['Срок хранения фото партии','整票照片到期提醒'],
     received:['На складе','已入库'], dispatched:['Отправлено','已出库'],
     photo_expiring:['Срок хранения фото','照片即将到期'],
     exception:['Требует внимания','异常'], case:['Обращение по посылке','异常处理'],
@@ -55,6 +317,7 @@
   let mode = '', offset = 0, query = '', active = 0, revision = 0;
   function reset() {
     ++revision;
+    window.ticketKit.close();
     mode = query = '';
     offset = active = 0;
     host('messages').replaceChildren();
@@ -89,6 +352,7 @@
         ? '<button type="button" class="text-button" data-package="' + Number(row.parcel) + '">' + html(row.label) + '</button>'
         : html(row.label);
       return '<article class="message-line"><span class="badge">' + label(row.kind) + '</span><div>' + link
+        + (row.ticket && tr(row.message_ru,row.message_zh) ? '<p>' + html(tr(row.message_ru,row.message_zh)) + '</p>' : '')
         + '</div><time>' + time(row.at) + '</time></article>';
     }
     return '<article class="surface bill-row"><header><div>' + action('ticket', row.ticket_number || row.customer_code, row.id, 'text-button')
@@ -116,8 +380,7 @@
     const sent = items.filter(i => i.scanned_at || i.dispatched_at).length;
     const summary = [[tr('Заявлено','客户申报'), items.length - supplements], [tr('Добавлено складом','仓库补入'), supplements],
       [tr('Отправлено','已出库'),sent], [tr('Не отправлено','未出库'),items.length - sent]];
-    const tools = action('csv', tr('Скачать CSV','下载清单'), active) + (detail.quoteSheet
-      ? '<button type="button" class="btn subtle" data-sheet="' + active + '">' + tr('Расчёт по партии','查看报价图') + '</button>' : '');
+    const tools = action('csv', tr('Скачать CSV','下载清单'), active);
     const rows = items.map(i => {
       const q = quotes.get(i.tracking_number) || {};
       const source = label(i.source_reason || i.source || 'customer');
@@ -133,7 +396,8 @@
       : '<div class="bill-meta">' + tr('Счёт недоступен.', '暂时无法读取账单。') + action('retry', tr('Повторить','重试')) + '</div>';
     return back() + '<article class="surface bill-row"><header><div><h2>' + html(s.ticket_number || s.customer_code)
       + '</h2><time>' + time(s.created_at) + '</time></div><span class="badge">' + label(s.status) + '</span></header>'
-      + '<div class="bill-body">' + bill + '</div></article>'
+      + '<div class="bill-body">' + bill + '</div>' + window.ticketKit.payment(s.id,balance,s.status === 'cancelled')
+      + window.ticketKit.files(detail) + '</article>'
       + '<section class="surface manifest"><div class="manifest-title"><h2>' + tr('Состав отправки','货件清单') + '</h2>' + tools
       + '</div><p class="muted">' + tr('Оценки по посылкам предварительные. К оплате — сумма по счёту.', '单件报价仅供参考，费用以整票账单为准。')
       + '</p><div class="ticket-summary">' + summary.map(([name,n]) => '<div>' + name + '<b>' + n + '</b></div>').join('')
@@ -141,7 +405,7 @@
   }
 
   async function refresh() {
-    if (!mode) return;
+    if (!mode || window.cargoForwarder?.child && mode !== 'messages') return;
     const target = host(mode), token = ++revision;
     target.innerHTML = '<p class="surface empty" role="status">' + tr('Загрузка…','加载中…') + '</p>';
     try {

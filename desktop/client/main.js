@@ -62,7 +62,7 @@ async function requestOnce(route, { method = 'GET', body } = {}) {
   let response;
   try {
     response = await session.fromPartition(partition).fetch(baseUrl + '/api/' + route, {
-      method, headers: { 'content-type': 'application/json' }, credentials: 'include',
+      method, headers: { 'content-type': 'application/json' }, credentials: 'include', cache:'no-store', redirect:'error',
       signal: AbortSignal.timeout(18_000),
       ...(body === undefined ? {} : { body: JSON.stringify(body) })
     });
@@ -202,6 +202,7 @@ async function shipmentDetail(id) {
 }
 
 async function quoteMetadata(id) {
+  if (requireCustomer().isChild) throw new ApiError(403);
   const { sheet } = await api('shipments/' + id + '/quote-sheet');
   if (!sheet) return null;
   const url = '/api/shipments/' + id + '/quote-sheet/' + recordId(sheet.id) + '/image';
@@ -214,6 +215,7 @@ async function quoteMetadata(id) {
 async function customerShipmentDetail(value) {
   const id = recordId(value);
   const revision = sessionRevision;
+  if (requireCustomer().isChild) throw new ApiError(403);
   const result = await shipmentDetail(id);
   if (result.shipment.ticket_number && result.quoteSheet === undefined) {
     try {
@@ -248,7 +250,7 @@ async function quoteSheetImage(value, saveId) {
   if (saveId === undefined) return { sheet, data: 'data:' + mime + ';base64,' + bytes.toString('base64') };
 
   const extension = mime === 'image/png' ? 'png' : 'jpg';
-  const ticket = sheet.ticketNumber.replace(/[^A-Za-z0-9А-Яа-яЁё_-]/g, '_').slice(0, 50);
+  const ticket = (sheet.originalTicket || sheet.ticketNumber).replace(/[^A-Za-z0-9А-Яа-яЁё_-]/g, '_').slice(0, 50);
   const chosen = await dialog.showSaveDialog(win, {
     defaultPath: 'Cargo-1226-' + ticket + '-' + sheet.id + '.' + extension,
     filters: [{ name: extension.toUpperCase(), extensions: [extension] }]
@@ -453,6 +455,49 @@ async function addTrackingNumbers(input) {
   return { added, duplicates, matchedCount, unconfirmed: [] };
 }
 
+// Construct image paths from typed IDs only. No arbitrary URL, renderer-selected
+// filename or offline copy of a QR is accepted.
+async function ticketImage(input) {
+  if (requireCustomer().isChild) throw new ApiError(403);
+  const revision = sessionRevision;
+  const id = recordId(input?.id), qr = input.kind === 'qr';
+  if (qr ? typeof input.methodId !== 'string' || !/^[a-f0-9]{32}$/.test(input.methodId) || input.save : input.kind !== 'photo') {
+    throw new ApiError(400);
+  }
+  const suffix = qr ? 'payment-methods/' + input.methodId + '/qr?v=' + recordId(input.version)
+    : 'ticket-photos/' + recordId(input.photoId);
+  const response = await session.fromPartition(partition).fetch(baseUrl + '/api/shipments/' + id + '/' + suffix, {
+    credentials:'include',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(18000)
+  });
+  if (!response.ok) throw new ApiError(response.status);
+  const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  const limit = 8 * 1024 * 1024;
+  if (!Object.hasOwn(parcelPhotoExtensions,type) || Number(response.headers.get('content-length')) > limit) throw new ApiError(502);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > limit) throw new ApiError(502);
+  if (revision !== sessionRevision || requireCustomer().isChild) throw new ApiError(401);
+  if (qr || input.save !== true) return { data:'data:' + type + ';base64,' + bytes.toString('base64') };
+  const ext = parcelPhotoExtensions[type];
+  const chosen = await dialog.showSaveDialog(win,{
+    defaultPath:'Cargo-1226-ticket-' + id + '-' + input.photoId + '.' + ext,
+    filters:[{name:ext.toUpperCase(),extensions:[ext]}]
+  });
+  if (chosen.canceled || !chosen.filePath) return { saved:false };
+  if (revision !== sessionRevision || requireCustomer().isChild) throw new ApiError(401);
+  const target = chosen.filePath.toLowerCase().endsWith('.' + ext) ? chosen.filePath : chosen.filePath + '.' + ext;
+  await fs.promises.writeFile(target,bytes,{flag:target === chosen.filePath ? 'w' : 'wx'});
+  return {saved:true};
+}
+
+async function centerData({id,detail,mode,query,offset}) {
+  const revision = sessionRevision;
+  if (id && requireCustomer().isChild) throw new ApiError(403);
+  const value = await api(id ? (detail ? 'shipments/' : 'center/') + recordId(id) :
+    'center?' + new URLSearchParams({mode,offset,q:query}));
+  if (revision !== sessionRevision || (id && requireCustomer().isChild)) throw new ApiError(401);
+  return value;
+}
+
 function bindHandlers() {
   handle('login:choice',()=>vault.state(),false);
   handle('login:forget',async()=>{
@@ -541,7 +586,8 @@ function bindHandlers() {
   handle('packages:search', input => api('packages?' + searchQuery(input, ['', 'ready', 'pending', 'warehouse', 'dispatched', 'exceptions'])));
   handle('shipment:create', input => api('shipments', { method: 'POST', body: input }));
   handle('shipment:search', input => api('shipments?' + searchQuery(input, ['', 'requested', 'processing', 'dispatched', 'cancelled', 'picking', 'packing', 'ready', 'reviewed', 'handed_over'])));
-  handle('center', ({id,detail,mode,query,offset})=>id?api((detail?'shipments/':'center/')+recordId(id)):api('center?'+new URLSearchParams({mode,offset,q:query})));
+  handle('center', centerData);
+  handle('shipment:ticket-image',ticketImage);
   handle('shipment:detail', customerShipmentDetail);
   handle('shipment:quote-preview', id => quoteSheetImage(id));
   handle('shipment:quote-save', (id, sheetId) => quoteSheetImage(id, recordId(sheetId)));

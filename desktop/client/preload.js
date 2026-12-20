@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('client', {
   recoverByPhone: language => call('phone:recover', language),
   paymentContact: () => call('payment:contact'),
   center: input=>call('center',input),
+  ticketImage: input=>call('shipment:ticket-image',input),
   reviewMode: () => call('app:review'),
   setLanguage: language => call('app:language', language),
   choice:()=>call('login:choice'),

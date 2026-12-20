@@ -294,3 +294,47 @@ progress::-webkit-progress-value { background:#069b81 }
 .photo-download-status { font-size:12px; color:var(--muted); overflow-wrap:anywhere }
 .photo-download-status:empty { display:none }
 @media(max-width:650px){#photoAlerts div{align-items:flex-start;flex-direction:column;gap:3px}}
+
+/* Shipment files and live payment instructions. */
+.tc-panel,#ticket-view{font:14px/1.48 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#143251;overflow-wrap:anywhere;min-width:0}
+.tc-panel{margin:12px 0}
+.tc-panel.tc-pay,.tc-tools,.tc-meta,#ticket-view .tc-bar{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.tc-meta,#ticket-view .tc-bar{justify-content:space-between}
+.tc-panel.tc-pay{padding:12px;background:#ecf8f6;border:1px solid #cbece4;border-radius:12px}
+.tc-panel small,#ticket-view small{color:#425e77;font-size:13px}
+.tc-panel.tc-pay small{flex:1 1 160px;color:#215b5c}
+.tc-panel .tc-btn,#cc-dialog .tc-panel .tc-btn,#ticket-view .tc-btn{display:inline-flex;align-items:center;justify-content:center;min-width:0;max-width:100%;border-radius:10px;min-height:42px;cursor:pointer;font:600 14px/1.35 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;padding:10px 14px;text-align:center;overflow-wrap:anywhere;white-space:normal;text-decoration:none;color:#134590;background:#e7f0fc;border:1px solid #d6e5fa;margin:0}
+.tc-panel.tc-pay .tc-btn,#cc-dialog .tc-panel.tc-pay .tc-btn{background:#05766a;color:white;border-color:#05766a}
+.tc-panel .tc-btn:hover,#cc-dialog .tc-panel .tc-btn:hover,#ticket-view .tc-btn:hover,#ticket-view .tc-btn[aria-pressed="true"],#ticket-view .tc-download{color:white;background:#154aaf;border-color:#154aaf}
+.tc-btn:focus-visible,.tc-history summary:focus-visible{outline:3px solid #3684f4;outline-offset:2px}
+.tc-warn,.tc-history{font-size:14px;line-height:1.55;padding:10px 12px;border-radius:10px;background:#fff3e0;color:#7c400a;overflow-wrap:anywhere;margin:8px 0}
+.tc-history{background:#edf5ff;color:#154580}
+.tc-history summary{cursor:pointer;font-weight:650}
+.tc-history div{margin-top:7px}
+#ticket-view{box-sizing:border-box;padding:0;border-radius:16px;border:0;margin:auto;width:min(700px,96vw);max-width:96vw;max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;background:#f5f8fd;box-shadow:0 14px 48px #0016334d}
+#ticket-view:not([open]){display:none}
+#ticket-view::backdrop{background:#071e36b8}
+#ticket-view .tc-bar{position:sticky;top:0;z-index:1;background:#0e2d50;color:white;padding:10px 16px;flex-wrap:nowrap}
+#ticket-view .tc-bar strong{font-size:17px;min-width:0}
+#ticket-view .tc-bar button{flex-shrink:0}
+#ticket-view .tc-body{padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#ticket-view p{white-space:pre-wrap;line-height:1.5;color:#385675;margin:0}
+#ticket-view .tc-meta strong{color:#045c55;font-size:16px}
+#ticket-view .tc-frame{background:white;text-align:center;border-radius:12px;overflow:auto;max-height:53vh;max-height:53dvh}
+#ticket-view .tc-frame img{display:block;width:100%;height:auto;object-fit:contain;margin:0 auto;max-width:none;max-height:53vh;max-height:53dvh}
+#ticket-view .tc-frame.tc-large img{width:max(180%,720px);max-height:none}
+#ticket-view .tc-frame.tc-qr img{max-width:380px;max-height:none}
+#ticket-view .tc-method{background:white;border-radius:14px;padding:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border:1px solid #d6e4f2}
+#ticket-view .tc-method .tc-field{display:grid;min-width:0;flex:1 1 210px}
+#ticket-view .tc-method bdi{direction:ltr;user-select:text;-webkit-user-select:text;color:#0e3156;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+#ticket-view .tc-network{font-size:18px;color:#0b514f}
+#ticket-view .tc-method .tc-warn{margin:0}
+#ticket-view [role=status]:empty{display:none}
+#ticket-view [role=status]{color:#155ca0}
+@media(max-width:540px){
+  #ticket-view .tc-body{padding:12px}
+  #ticket-view .tc-tools,.tc-panel .tc-tools{gap:6px}
+  #ticket-view .tc-btn,.tc-panel .tc-btn,#cc-dialog .tc-panel .tc-btn{padding:9px 11px;min-height:44px;flex-grow:1}
+  #ticket-view .tc-bar .tc-btn{flex-grow:0}
+  #ticket-view .tc-frame.tc-qr{max-height:none}
+}

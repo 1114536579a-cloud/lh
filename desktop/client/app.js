@@ -198,7 +198,7 @@ const copy = {
   messages: ['Уведомления', '消息中心'],
   ticketsHelp: ['Суммы, оплаты и состав каждой отправки.', '按货号查看各币种待付金额、付款进度和货件清单。'],
   messagesHelp: ['Статусы посылок, новые расчёты и счета.', '查看货件状态、报价和账单更新。'],
-  billLink: ['Счёт', '查看账单'],
+  billLink: ['Счёт и оплата', '账单与付款'],
   shipReady: ['Выбрать для отправки', '选货发货'],
   language: ['Язык интерфейса', '界面语言'],
   overviewGroup: ['Рабочий стол', '业务中心'],
@@ -1149,7 +1149,7 @@ async function openQuoteSheet(id) {
     image.src = data;
     await image.decode();
     if (currentSheet !== token || !dialog.open) return;
-    text('#sheetInfo', sheet.ticketNumber + ' · ' + date(sheet.createdAt));
+    text('#sheetInfo', [sheet.ticketNumber,date(sheet.createdAt),window.ticketKit?.sheetWarning(sheet)].filter(Boolean).join(' · '));
     feedback('#sheetMsg', '');
     $('.sheet-image').hidden = false;
     $('.sheet-image').scrollTop = 0;
@@ -1193,7 +1193,8 @@ $('#saveSheet').onclick = async event => {
 function quoteSummary(result) {
   if (result.quoteUnavailable) return '<p class="muted">' + t('sheetUnavailable') + '</p>';
   if (!result.quoteSheet) return '';
-  return '<section class="sheet-summary"><div><h3>' + t('shipmentQuote') + '</h3><time>'
+  const warning = window.ticketKit?.sheetWarning(result.quoteSheet);
+  return (warning ? '<div class="tc-warn">' + e(warning) + '</div>' : '') + '<section class="sheet-summary"><div><h3>' + t('shipmentQuote') + '</h3><time>'
     + date(result.quoteSheet.createdAt) + '</time></div><button class="btn subtle" type="button" data-sheet="'
     + Number(result.shipment.id) + '">' + t('viewSheet') + '</button></section>';
 }
@@ -1227,7 +1228,7 @@ function renderShipmentDetail(result, onlyUnscanned) {
     + '<div class="ticket-summary"><div>' + t('items') + '<b>' + entries.length + '</b></div><div>'
     + t(hasOperationStage ? 'picked' : 'scanned') + '<b>' + (hasOperationStage ? entries.filter(item => item.picked_at).length : scanned)
     + '</b></div><div>' + t(hasOperationStage ? 'boxCount' : 'unscanned') + '<b>' + (hasOperationStage ? boxes.length : entries.length - scanned) + '</b></div></div>'
-    + invoiceButton(shipment) + quoteSummary(result) + operationDetails(shipment, boxes, entries)
+    + invoiceButton(shipment) + (window.ticketKit?.files(result) ?? quoteSummary(result)) + operationDetails(shipment, boxes, entries)
     + '<div class="ticket-tools"><label><input id="onlyUnscanned" type="checkbox"' + (onlyUnscanned ? ' checked' : '')
     + '>' + t(hasOperationStage ? 'onlyWithoutBox' : 'onlyUnscanned') + '</label><button type="button" class="text-button" id="copyNumbers">' + t('copyNumbers')
     + '</button>' + (window.client.exportShipment ? '<button type="button" class="text-button" id="exportParcels">' + t('exportParcels') + '</button>' : '')
