@@ -599,7 +599,7 @@
         (ps.every(canAssign)?'<details class="fw-fold"><summary>'+e(t('Привязать к клиенту вместо отправки','将主唛头货物分配给客户'))+'</summary>'+form('assign',assignTo,t('Передать выбранные посылки','分配所选包裹'))+'</details>':'')+'</div>':'')+
       (list.map(p=>'<article class="fw-item"><label><input type="checkbox" data-fw-pick="'+Number(p.id)+'" '+(selected.has(+p.id)?'checked':'')+(ready(p)||selected.has(+p.id)?'':' disabled')+'><span><b>'+e(p.tracking_number)+'</b>'+
         caption([responsible(p),p.description,p.weight_kg!=null?weight(p.weight_kg):'',p.received_at?fmtDate(p.received_at):''].filter(Boolean).join(' · '))+'</span></label>'+
-        '<div class="fw-actions">'+status(p.status)+(ready(p)?'<span class="fw-status fw-good">'+e(t('Можно отправить','可发货'))+'</span>':(!p.received_at&&['submitted','in_transit','arrived'].includes(p.status)?caption(t('До приёмки','待入库')):''))+(window.parcelCheck?.badge(p)||'')+(p.photo_count?caption(t('Фото · ','照片 · ')+p.photo_count):'')+
+        '<div class="fw-actions">'+status(p.status)+(ready(p)?'<span class="fw-status fw-good">'+e(t('Можно отправить','可发货'))+'</span>':(!p.received_at&&['submitted','in_transit','arrived'].includes(p.status)?caption(t('До приёмки','待入库')):''))+(window.parcelCheck?.badge(p)||'')+(window.parcelCheck?.actions?.(p,child()||own(p),!!work?.offline)||'')+(p.photo_count?caption(t('Фото · ','照片 · ')+p.photo_count):'')+
         button('detail',t('Детали','详情'),p.id)+'</div></article>').join('')||empty())+
       pageControls()+(selected.size?'<div class="fw-review-pick">'+action('reviewPick',t('Перейти к заявке','核对并申请发货')+' · '+selected.size)+'</div>':''),
       '<div class="fw-actions">'+button('reload',t('Обновить','刷新'))+action('register',titles().register,Number(clientFilter)||'')+'</div>');
@@ -771,8 +771,7 @@ function simple(){
       (list.map(p=>line(p.tracking_number,[
           p.received_at?t('Принято ','入库 ')+fmtDate(p.received_at):'',
           p.ticket_number?t('Партия ','货号 ')+p.ticket_number:'',p.dispatched_at?t('Отправлено ','出库 ')+fmtDate(p.dispatched_at):''
-        ].filter(Boolean).join(' · ')||t('Ожидает приёмки','等待仓库签收'),status(p.status)+(window.parcelCheck?.badge(p)||'')+((p.inspection_requested||Number(p.photo_count)>0)&&!work.offline?button('qcDetail',p.inspection_requested?t('Проверка и фото','验货照片'):t('Фото посылки','货件照片'),p.id):'')+
-        (!work.offline&&!p.received_at&&['submitted','in_transit'].includes(p.status)?button('deleteNumber',t('Удалить','删除单号'),p.id,'fw-danger'):''))).join('')||
+        ].filter(Boolean).join(' · ')||t('Ожидает приёмки','等待仓库签收'),status(p.status)+(window.parcelCheck?.badge(p)||'')+(window.parcelCheck?.actions?.(p,child()||own(p),!!work?.offline)||'')+((p.inspection_requested||Number(p.photo_count)>0)&&!work.offline?button('qcDetail',p.inspection_requested?t('Проверка и фото','验货照片'):t('Фото посылки','货件照片'),p.id):''))).join('')||
           empty(filter||clientFilter?t('Совпадений нет.','没有匹配的单号。'):t('Добавьте трек-номер выше, чтобы следить за посылкой.','在上方填写单号，随后可在此查看状态。')))+
       pageControls():
         empty(t('Загрузка статусов…','正在读取包裹状态…'));

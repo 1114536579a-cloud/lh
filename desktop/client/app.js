@@ -52,7 +52,77 @@
   return '<span class="qc-badge'+(done?' qc-done':'')+'" data-qc-id="'+Number(p.id)+'" data-qc-photo="'+Number(p.inspection_photo_id||0)+'">'+label+'</span>';
  }
  document.addEventListener('input',e=>{if(e.target.name==='tracking')paint(e.target.form)});
- window.parcelCheck={paint,payload,badge};
+ const jobs=new Set();
+ function actions(p,allowDelete=true,offline=false){
+  const id=Number(p?.id);
+  if(!Number.isSafeInteger(id)||id<1||!p.tracking_number||p.dispatched_at||p.scanned_at||
+    !['submitted','in_transit','arrived','received','inspection','waiting_consolidation','packed','exception'].includes(p.status))return '';
+  const canDelete=allowDelete&&!p.arrived_at&&!p.received_at&&!Number(p.photo_count)&&['submitted','in_transit'].includes(p.status);
+  const ask=!p.inspection_requested&&!p.inspection_photo_id;
+  if(!canDelete&&!ask)return '';
+  const attrs=' type="button" data-write'+(offline?' disabled':'')+' data-qc-number-ref="'+encodeURIComponent(String(p.tracking_number))+'"';
+  const camera='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3Z" stroke-linejoin="round"/><circle cx="12" cy="13" r="4"/></svg>';
+  return '<span class="qc-ops">'+(ask?'<button'+attrs+' data-qc-ask="'+id+'">'+camera+t('Проверка и фото','申请验货拍照')+'</button>':'')+
+    (canDelete?'<button'+attrs+' data-qc-del="'+id+'">'+t('Удалить номер','删除单号')+'</button>':'')+'</span>';
+ }
+ function confirmDelete(number){
+  return new Promise(resolve=>{
+   const dlg=document.createElement('dialog');dlg.className='qc-confirm';dlg.setAttribute('aria-labelledby','qc-confirm-title');
+   dlg.innerHTML='<form method="dialog"><h3 id="qc-confirm-title">'+t('Удалить трек-номер?','确认删除单号？')+'</h3><strong></strong><p>'+
+    t('Номер и заявка на проверку будут удалены. После приёмки удалить номер нельзя.','删除后会同时取消这件货的验货申请。仓库收货后就不能删除。')+'</p><footer><button value="cancel" autofocus>'+
+    t('Отмена','取消')+'</button><button value="delete">'+t('Удалить номер','确认删除')+'</button></footer></form>';
+   dlg.querySelector('strong').textContent=number;
+   dlg.addEventListener('close',()=>{dlg.remove();resolve(dlg.returnValue==='delete')},{once:true});
+   document.body.append(dlg);dlg.showModal();
+  });
+ }
+ function notice(message,failed){
+  const node=document.createElement('div');node.className='qc-feedback'+(failed?' qc-failed':'');
+  node.setAttribute('role',failed?'alert':'status');node.textContent=message;
+  document.querySelector('.qc-feedback')?.remove();
+  (document.querySelector('dialog[open]')||document.body).append(node);
+  setTimeout(()=>node.remove(),failed?6500:3100);
+ }
+ function bind(ops){
+  document.addEventListener('click',async event=>{
+   const btn=event.target.closest?.('button[data-qc-ask],button[data-qc-del]');
+   if(!btn)return;
+   event.preventDefault();event.stopImmediatePropagation();
+   const del=btn.hasAttribute('data-qc-del'),id=Number(del?btn.dataset.qcDel:btn.dataset.qcAsk);
+   const number=decodeURIComponent(btn.dataset.qcNumberRef),account=ops.account();
+   if(!account||btn.disabled||jobs.has(id)||!Number.isSafeInteger(id))return;
+   jobs.add(id);
+   const buttons=()=>document.querySelectorAll('[data-qc-ask="'+id+'"],[data-qc-del="'+id+'"]');
+   let sent=false;
+   try{
+    if(del&&!await confirmDelete(number))return;
+    if(ops.account()!==account)return;
+    if(ops.readOnly?.()){notice(t('Дождитесь синхронизации.','请等同步完成后再试。'),true);return}
+    for(const b of buttons()){b.disabled=true;b.dataset.busy='true'}
+    const result=await (del?ops.remove(id):ops.ask(id));sent=true;
+    if(ops.account()!==account)return;
+    for(const b of buttons()){
+     if(del)b.remove();
+     else if(b.hasAttribute('data-qc-ask'))b.outerHTML=badge(result?.item||{id,inspection_requested:1});
+    }
+    await ops.refresh(id,del);
+    if(ops.account()===account)notice(number+' · '+(del?t('Номер удалён','已删除单号'):t('Заявка на проверку принята','已申请验货拍照')));
+   }catch(err){
+    if(ops.account()!==account)return;
+    const code=Number(err?.status||String(err).match(/LHHTTP:(\d+)/)?.[1]);
+    if([403,404,409].includes(code))try{await ops.refresh(id,true)}catch{}
+    const error=code===409?(del?t('Удаление недоступно. Проверьте статус посылки.','货物已入库或已关联业务，无法删除。'):t('Проверка недоступна после отправки.','货物已出库或状态已变化，无法申请验货。')):
+     [403,404].includes(code)?t('Номер недоступен. Обновите список.','无法操作该单号，请刷新列表。'):
+     sent?t('Сохранено. Обновите список.','已保存，请刷新列表。'):t('Проверьте соединение и обновите список.','请检查网络并刷新列表，确认操作结果。');
+    notice(number+' · '+error,true);
+   }finally{
+    jobs.delete(id);
+    for(const b of buttons())if(b.dataset.busy==='true'){delete b.dataset.busy;b.disabled=!!ops.readOnly?.()}
+   }
+  },true);
+ }
+ window.parcelCheck={paint,payload,badge,actions,bind};
+
 // Recheck only visible inspection requests. Preserve typed numbers, selection and scroll.
 function watch(root,fetchState,update){
  let busy=false;
@@ -466,7 +536,6 @@ const stageOf = shipment => shipment.stage || shipment.status;
 const stageLabel = stage => stage === 'ready' ? 'readyHandover' : stage;
 const mark = shipment => shipment?.customer_code || state.user?.customerCode || '—';
 const supportsShipment = item => !!item && bucket.ready.includes(item.status);
-const supportsDelete = item => !!item && !item.received_at && bucket.pending.includes(item.status);
 const formatWeight = weight => weight == null ? '—' : e(weight) + ' ' + t('weightUnit');
 
 function badge(key, packageStatus = false) {
@@ -572,7 +641,7 @@ function renderOverview() {
   const recent = items().slice(0, 5);
   $('#recent').innerHTML = recent.map(item => '<div class="activity-row"><div><button type="button" class="text-button tracking" data-package="'
     + Number(item.id) + '">' + e(item.tracking_number) + '</button><br>' + badge(item.status, true)
-    + '</div><time>' + date(item.latest_event_at || item.updated_at, true) + '</time></div>').join('') || empty();
+    + window.parcelCheck.badge(item) + window.parcelCheck.actions(item) + '</div><time>' + date(item.latest_event_at || item.updated_at, true) + '</time></div>').join('') || empty();
   $('#recentShipments').innerHTML = shipments().filter(s => ['requested', 'processing'].includes(s.status)).slice(0, 4).map(s =>
     '<div class="activity-row"><div><button type="button" class="text-button" data-shipment="' + Number(s.id) + '">'
     + e(s.ticket_number || mark(s)) + '</button><br>' + badge(stageLabel(stageOf(s))) + '</div><time>'
@@ -609,16 +678,13 @@ function renderPackages() {
       ? '<input type="checkbox" data-pick="' + id + '" aria-label="' + e(t('selectVisible') + ' ' + item.tracking_number) + '"'
         + (checked ? ' checked' : '') + (readOnly() ? ' disabled' : '') + '>'
       : '—';
-    const remove = supportsDelete(item)
-      ? '<button type="button" class="text-button danger" data-remove="' + id + '" data-write>' + t('remove') + '</button>'
-      : '';
     return '<tr' + (checked ? ' class="is-selected"' : '') + '><td>' + check + '</td><td>'
       + '<button type="button" class="text-button tracking" data-package="' + id + '">' + e(item.tracking_number) + '</button>'
-      + window.parcelCheck.badge(item) + '<small>' + e([item.courier, item.description, item.order_reference].filter(Boolean).join(' · ')) + '</small>'
+      + window.parcelCheck.badge(item) + window.parcelCheck.actions(item) + '<small>' + e([item.courier, item.description, item.order_reference].filter(Boolean).join(' · ')) + '</small>'
       + '</td><td>' + badge(item.status, true) + '</td><td data-caption="' + e(t('weight')) + '">' + formatWeight(item.weight_kg)
       + '</td><td data-caption="' + e(t('arrived')) + '"><time>' + date(item.received_at || item.arrived_at) + '</time></td><td data-caption="' + e(t('sentAt')) + '"><time>' + date(item.dispatched_at)
       + '</time></td><td class="actions"><button type="button" class="text-button" data-package="' + id + '">'
-      + t('details') + '</button>' + remove + '</td></tr>';
+      + t('details') + '</button>' + '</td></tr>';
   }).join('') || '<tr><td colspan="7">' + empty(items().length ? 'noMatch' : 'nothing') + '</td></tr>';
   text('#packageLimit', !state.history.packages?.rows && items().length >= 300 ? t('dataLimit') : '');
   renderPageControls('packages');
@@ -1107,7 +1173,7 @@ function renderPackageDetail(result) {
     + '</b> · <time>' + date(event.created_at) + '</time><p class="muted">' + e(logDescription(event.note)) + '</p></li>').join('');
   $('#detailBody').innerHTML = '<h2 class="tracking">' + e(item.tracking_number) + '</h2><p>' + badge(item.status, true)
     + ' <span class="muted">' + e([item.courier, item.description].filter(Boolean).join(' · ')) + '</span></p>'
-    + window.parcelCheck.badge(item) + '<div class="facts"><div><span>' + t('arrived') + '</span><b>' + intakeTime + '</b></div>'
+    + window.parcelCheck.badge(item) + window.parcelCheck.actions(item) + '<div class="facts"><div><span>' + t('arrived') + '</span><b>' + intakeTime + '</b></div>'
     + '<div><span>' + t('sentAt') + '</span><b>' + date(dispatchedAt) + '</b></div><div><span>' + t('weight')
     + '</span><b>' + formatWeight(item.weight_kg) + '</b></div></div>' + quoteBox
     + (!window.cargoForwarder?.child && result.detail.shipment ? '<p><button type="button" class="text-button" data-shipment="' + Number(result.detail.shipment.id) + '">' + t('shipmentCode') + ' · ' + e(result.detail.shipment.ticket_number) + ' ›</button></p>' + quoteSummary(result.detail) : '')
@@ -1649,12 +1715,6 @@ document.addEventListener('click', event => {
     setHistory('packages', state.history.packages);
     return go('packages');
   }
-  if ('remove' in data) {
-    const item = findPackage(Number(data.remove));
-    if (supportsDelete(item)) confirmAction({
-      title: t('remove'), description: item.tracking_number, run: () => window.client.remove(Number(item.id)), success: 'removed'
-    });
-  }
   if ('cancel' in data) {
     const shipment = findShipment(Number(data.cancel));
     if (shipment && stageOf(shipment) === 'requested' && Number(shipment.scanned_count || 0) === 0) confirmAction({
@@ -1844,4 +1904,17 @@ feedback('#loginMsg', t('autoLogin'), 'info');
   }
 })();
 
+if(window.client?.requestInspection)window.parcelCheck.bind({
+ account:()=>state.user?.id||state.user?.customerCode||state.user?.customer_code,
+ readOnly,
+ ask:id=>window.client.requestInspection(id),
+ remove:id=>window.client.remove(id),
+ refresh:async(id,removed)=>{
+  const dialog=$('#detailDialog');
+  if(removed&&dialog.open){state.detail=null;dialog.close()}
+  await refresh({skipForwarder:true});
+  if(window.cargoForwarder?.enabled)await window.cargoForwarder.sync(state.user,true);
+  if(!removed&&dialog.open&&dialog.querySelector('[data-qc-id="'+id+'"]'))await detail('package',id);
+ }
+});
 if(window.client?.inspectionState)window.parcelCheck.watch(()=>!!state.user,ids=>window.client.inspectionState(ids),async id=>{const token=state.detail;const result=await window.client.detail(id);if(state.detail===token&&$('#detailDialog').open)renderPackageDetail(result)});

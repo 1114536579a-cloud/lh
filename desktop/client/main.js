@@ -579,6 +579,7 @@ function bindHandlers() {
   });
   handle('recovery:save', input => api('recovery', { method: 'POST', body: input }));
   handle('packages:add', addTrackingNumbers);
+  handle('packages:request-inspection',id=>api('packages/'+recordId(id)+'/inspection',{method:'POST',body:{}}));
   handle('packages:inspections',ids=>api('inspections?ids='+ids.join(',')));
   handle('packages:delete', id => api('packages/' + recordId(id), { method: 'DELETE' }));
   handle('package:detail', packageDetail);

@@ -146,3 +146,30 @@ body[data-portal=client] #packageRows button.remove-parcel{display:inline-flex!i
 .fw .fw-extra-row small{display:block;font-weight:400;margin-top:4px}
 .fw .fw-markqr{width:135px;max-width:100%;margin:6px auto}
 .fw .fw-markqr svg{width:100%;height:auto;display:block}
+
+/* Per-parcel controls in compact rows, detail views and forwarder cards */
+body .qc-ops {display:flex;align-items:center;flex-wrap:wrap;gap:6px;max-width:100%;margin:7px 0 3px;white-space:normal}
+body .qc-ops:empty {display:none}
+body .qc-ops button, body .qc-confirm button {display:inline-flex;align-items:center;justify-content:center;gap:5px;max-width:100%;width:auto;min-width:0;height:auto;min-height:34px;padding:6px 10px;font-family:inherit;font-size:13px;font-weight:600;line-height:1.35;white-space:normal;overflow-wrap:anywhere;color:#075985;background:#eff8ff;border:1px solid #b9ddef;border-radius:9px;cursor:pointer;box-shadow:none}
+body .qc-ops button svg {flex:none}
+body .qc-ops [data-qc-del] {background:#fff;color:#ad2b38;border-color:#f0ccd1}
+body .qc-ops button:hover:not(:disabled) {border-color:currentColor}
+body .qc-ops button:disabled {cursor:default;opacity:.52}
+body .qc-ops button:focus-visible,body .qc-confirm button:focus-visible {outline:3px solid #0284c7;outline-offset:2px}
+body dialog.qc-confirm {box-sizing:border-box;border:none;border-radius:18px;color:#142d46;background:#fff;width:min(390px,92vw);padding:22px;margin:auto;box-shadow:0 16px 54px #11284330;max-height:90vh;overflow:auto}
+body dialog.qc-confirm::backdrop {background:#0d253b80}
+body .qc-confirm form {display:block;padding:0;margin:0}
+body .qc-confirm h3 {font-size:19px;margin:0 0 12px}
+body .qc-confirm strong {display:block;padding:12px;border-radius:9px;background:#f2f6fb;font:600 17px/1.5 monospace;overflow-wrap:anywhere;white-space:normal}
+body .qc-confirm p {font-size:14px;line-height:1.6;margin:12px 0 20px;color:#43576d}
+body .qc-confirm footer {display:flex;gap:10px;justify-content:flex-end;padding:0;background:none}
+body .qc-confirm button {min-height:44px;flex:1}
+body .qc-confirm [value=delete] {color:white;background:#b72235;border-color:#b72235}
+body .qc-feedback {position:fixed;z-index:2147483600;pointer-events:none;top:calc(14px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:min(92vw,460px);padding:12px 18px;line-height:1.45;overflow-wrap:anywhere;font-size:14px;color:white;background:#046c58;border-radius:12px;box-shadow:0 8px 32px #0e284428}
+body .qc-feedback.qc-failed {background:#a42135}
+@media(max-width:740px){body .qc-ops button{min-height:42px;padding:8px 10px}body .qc-ops{gap:8px}}
+
+
+body .qc-ops button[data-qc-number-ref]{min-width:0!important;padding:7px 11px!important;text-align:center!important;white-space:normal!important}
+@media(max-width:740px){body .qc-ops button[data-qc-number-ref]{min-height:44px!important}}
+
