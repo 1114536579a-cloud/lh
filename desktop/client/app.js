@@ -1414,6 +1414,7 @@ function renderShipmentDetail(result, onlyUnscanned) {
     + (state.data?.workflow?.statements ? '<button type="button" class="text-button" id="showStatement">' + t('statement') + '</button>' : '')
     + '</div><p class="feedback" id="detailMsg" role="status"></p><div class="ticket-items">'
     + (detailHtml || empty('noMatch')) + '</div>';
+  window.ticketKit?.mount?.($('#detailBody'));
   $('#onlyUnscanned').onchange = event => {
     renderShipmentDetail(result, event.target.checked);
     $('#onlyUnscanned').focus();

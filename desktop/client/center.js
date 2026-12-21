@@ -18,7 +18,7 @@
     bank:tr('Карта российского банка','俄罗斯银行卡'), wechat:tr('WeChat Pay','微信支付'),
     alipay:tr('Alipay','支付宝'), usdt:'USDT'
   })[k] || '';
-  const categories = ['cargo','weight'];
+  const categories = ['weight','cargo'];
   const btn = (role, name, attrs='') => '<button type="button" class="tc-btn" data-tc="' + role + '" ' + attrs + '>' + h(name) + '</button>';
   const warn = text => text ? '<div class="tc-warn">' + h(text) + '</div>' : '';
   const sheetWarning = q => q?.needsRefresh ? tr('Архивный расчёт для прежнего номера ', '这张报价单使用原货号 ')
@@ -30,19 +30,23 @@
     const history = changes.length ? '<details class="tc-history"><summary>' + tr('Номер партии изменён','货号已变更') + ' · '
       + h(d.shipment.ticket_number) + '</summary>' + changes.map(x => '<div>' + h(x.from) + ' → ' + h(x.to)
         + ' <small>' + date(x.createdAt) + '</small></div>').join('') + '</details>' : '';
-    const tools = categories.map(k => {
+    const photos = categories.map(k => {
       const rows = (d.ticketPhotos || []).filter(x => x.kind === k && valid(x.id));
       if (!rows.length) return '';
       const weight = k === 'weight' && rows.length === 1 && +rows[0].weightKg > 0 ? ' · ' + rows[0].weightKg + tr(' кг',' 公斤') : '';
       return btn(k, kindName(k) + ' (' + rows.length + ')' + weight, 'data-ticket-id="' + id + '"');
-    }).join('') + (d.quoteSheet ? (desktop ? '<button class="tc-btn" type="button" data-sheet="' + id + '">' + kindName('sheet') + '</button>'
-      : btn('sheet', kindName('sheet'), 'data-ticket-id="' + id + '"')) : '');
+    }).join('');
+    const tools = (d.quoteSheet ? (desktop ? '<button class="tc-btn" type="button" data-sheet="' + id + '">' + kindName('sheet') + '</button>'
+      : btn('sheet', kindName('sheet'), 'data-ticket-id="' + id + '"')) : '') + photos;
     const issue = d.quoteUnavailable ? tr('Расчёт временно недоступен','报价单暂时无法查看') : sheetWarning(d.quoteSheet);
-    return history || tools || issue ? '<div class="tc-panel">' + history + (tools ? '<div class="tc-tools">' + tools + '</div>' : '') + warn(issue) + '</div>' : '';
+    const ticket = d.shipment.ticket_number;
+    const paymentSlot = ticket && d.shipment.status !== 'cancelled' && !d.quoteSheet?.needsRefresh && !d.quoteUnavailable ?
+      '<div class="tc-inline" data-qr-ticket="' + id + '" data-number="' + h(ticket) + '" data-quote="' + (valid(d.quoteSheet?.id) ? +d.quoteSheet.id : '') + '" hidden></div>' : '';
+    return (history || tools || issue ? '<div class="tc-panel tc-files">' + history + (tools ? '<div class="tc-tools">' + tools + '</div>' : '') + warn(issue) + '</div>' : '') + paymentSlot;
   }
   function methods(data) {
     const b = data?.bill, p = data?.paymentMethods;
-    if (child() || !b || !(+b.amount_cents > +(b.paid_cents || 0)) || b.status === 'cancelled'
+    if (child() || (b ? !(+b.amount_cents > +(b.paid_cents || 0)) || b.status === 'cancelled' : data?.quotePayment !== true)
         || !valid(p?.version) || !Array.isArray(p.methods)) return [];
     return p.methods.filter(m => m && m.enabled !== false && ['wechat','alipay','bank','usdt'].includes(m.kind) && /^[0-9a-f]{32}$/.test(m.id)
       && (m.account || m.qr) && (m.kind !== 'usdt' || (m.network && m.account)));
@@ -54,6 +58,123 @@
     return '<div class="tc-panel tc-pay">' + btn('pay',tr('Способы оплаты','查看付款方式'),'data-ticket-id="' + (+id) + '"')
       + '<small>' + names + '</small></div>';
   }
+  // Only a visible, signed-in ticket can display a payment code. No persistent cache.
+  const inline = new Map();
+  function clearInline(node) {
+    const old = inline.get(node);
+    if (old) {
+      clearTimeout(old.timeout);
+      old.watch.disconnect();
+      inline.delete(node);
+    }
+    node.replaceChildren();
+    node.hidden = true;
+  }
+  const visible = node => node?.isConnected && !child() && !document.hidden &&
+    !node.closest('dialog:not([open]),.modal:not(.is-open),[hidden]:not(.tc-inline)');
+  function dropAll() { for (const node of inline.keys()) clearInline(node); }
+  const qrTitle = m => kindName(m.kind) + (m.label ? ' · ' + m.label : '');
+  function fallback(node) {
+    const item = inline.get(node);
+    if (!item) return;
+    clearTimeout(item.timeout);
+    node.innerHTML = '<button class="tc-btn" type="button" data-qr-refresh>' +
+      tr('Обновить способы оплаты','刷新付款方式') + '</button>';
+    node.hidden = false;
+    node.querySelector('button').onclick = () => showInline(node);
+  }
+  async function showInline(node, initial, wanted) {
+    clearInline(node);
+    if (!visible(node)) return;
+    const id = Number(node.dataset.qrTicket), ticket = node.dataset.number;
+    if (!valid(id) || !ticket) return;
+    const item = {watch:new MutationObserver(() => {
+      if (!visible(node)) clearInline(node);
+    })};
+    inline.set(node, item);
+    const active = () => inline.get(node) === item && visible(node);
+    const fail = () => { if (active()) fallback(node); };
+    const parent = node.closest('dialog,.modal,.view') || node.parentElement;
+    item.watch.observe(parent, {attributes:true,attributeFilter:['hidden','open','class'],childList:true,subtree:true});
+    try {
+      const data = initial || await fetchData(id,false);
+      if (!active()) return;
+      const list = methods(data);
+      if (ticket !== data?.ticket || !list.length || (!data.bill &&
+        (node.dataset.quote === '' || (data.quoteSheetId != null && String(data.quoteSheetId) !== node.dataset.quote)))) {
+        clearInline(node);
+        return;
+      }
+      const version = Number(data.paymentMethods.version);
+      const codes = list.filter(m => m.qr === true);
+      const chosen = wanted ? codes.find(m => m.id === wanted) : codes[0];
+      if (wanted && !chosen) return fallback(node);
+      if (!chosen) {
+        node.innerHTML = payment(id, data, false);
+      } else {
+        const tabs = codes.length < 2 ? '' : '<div class="tc-tools tc-switch">' +
+          codes.map(m => '<button class="tc-btn" type="button" data-qr-choice="' + m.id + '" aria-pressed="' +
+            (m === chosen) + '">' + h(qrTitle(m)) + '</button>').join('') + '</div>';
+        const crypto = chosen.kind === 'usdt', b = data.bill;
+        const equivalent = data.equivalents?.[chosen.currency];
+        const due = !b ? '' : +equivalent > 0 && Number.isFinite(+equivalent) ? equivalent + ' ' + chosen.currency :
+          ((+b.amount_cents - +(b.paid_cents || 0)) / 100).toFixed(2) + ' ' + b.currency;
+        const hint = crypto ? tr('Сверьте сеть и адрес. Уточните сумму USDT у менеджера.','核对网络和收款地址，USDT 金额请联系客服确认。')
+          : b ? tr('Остаток ','待付 ') + due : tr('Сверьте сумму и валюту в расчёте.','请按报价单核对金额和币种。');
+        const label = tr('QR-код для оплаты','收款二维码') + ' · ' + qrTitle(chosen);
+        node.innerHTML = '<section class="tc-checkout">' + tabs + '<div class="tc-scan">' +
+          '<button type="button" class="tc-scan-image" aria-label="' + h(label) + '" disabled>' +
+          '<span>' + loading() + '</span><img alt="' + h(label) + '" hidden></button>' +
+          '<div class="tc-scan-info"><strong>' + h(qrTitle(chosen)) + '</strong>' +
+          (chosen.holder ? '<span>' + h(chosen.holder) + '</span>' : '') +
+          (crypto ? '<bdi>' + h(chosen.network) + ' · ' + h(chosen.account) + '</bdi>' : '') +
+          '<small>' + h(hint) + '</small>' +
+          (chosen.note ? '<small>' + h(chosen.note) + '</small>' : '') +
+          '<button type="button" class="tc-btn" data-qr-expand>' + tr('Открыть QR-код','放大收款码') + '</button>' +
+          '</div></div></section>';
+        node.querySelectorAll('[data-qr-choice]').forEach(b => b.onclick = () => showInline(node,null,b.dataset.qrChoice));
+        const img = node.querySelector('img'), thumb = node.querySelector('.tc-scan-image');
+        const expand = () => {
+          if (!active()) return;
+          fallback(node);
+          void open(id,'pay',chosen.id,version,{ticket, quote:node.dataset.quote});
+        };
+        thumb.onclick = node.querySelector('[data-qr-expand]').onclick = expand;
+        if (list.length > codes.length) {
+          node.querySelector('.tc-scan-info').insertAdjacentHTML('beforeend',btn('pay',tr('Все способы оплаты','全部付款方式'),'data-ticket-id="'+id+'"'));
+        }
+        img.onerror = () => { if (img.isConnected) fail(); };
+        img.onload = () => {
+          if (!active() || !img.isConnected) return;
+          img.hidden = false;
+          thumb.querySelector('span').remove();
+          thumb.disabled = false;
+        };
+        if (desktop) {
+          const result = await window.client.ticketImage({kind:'qr',id,methodId:chosen.id,version});
+          if (active() && img.isConnected) img.src = result.data;
+        } else img.src = '/api/shipments/' + id + '/payment-methods/' + chosen.id + '/qr?v=' + version;
+      }
+      if (!active()) return;
+      node.hidden = false;
+      item.timeout = setTimeout(fail,120000);
+    } catch { fail(); }
+  }
+  function mount(container, initial) {
+    const node = container?.querySelector('.tc-inline');
+    if (node) void showInline(node,initial);
+  }
+  function resumeInline() {
+    for (const node of document.querySelectorAll('.tc-inline')) if (visible(node)) void showInline(node);
+  }
+  document.addEventListener('visibilitychange', () => document.hidden ? dropAll() : resumeInline());
+  window.addEventListener('pagehide',dropAll);
+  window.addEventListener('cargo-resume',resumeInline);
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-logout],#logout')) dropAll();
+  },true);
+
+
   const view = document.createElement('dialog');
   view.id = 'ticket-view';
   view.setAttribute('aria-labelledby','tc-heading');
@@ -67,9 +188,10 @@
   }
   function close() {
     if (view.open) view.close();
+    dropAll();
     reset();
   }
-  view.addEventListener('close', () => { if (!view.open) reset(); });
+  view.addEventListener('close', () => { if (!view.open) { reset(); resumeInline(); } });
   const loading = () => tr('Загрузка…','加载中…');
   const retry = () => btn('retry',tr('Обновить','刷新'));
   function render(content) {
@@ -128,13 +250,13 @@
         + btn('next',tr('Далее','下一张')) : '') + btn('zoom',tr('Увеличить','放大')) + save + '</div><div role="status"></div>');
     preview(url, kindName(kind) + ' ' + (index + 1), {kind:'photo',id,photoId:+p.id}, stamp);
   }
-  // Never keep accounts or QR codes in the invoice DOM. Re-authorize each selection,
+  // Re-authorize each selection,
   // expire an open view and discard payment information when the app is backgrounded.
   function suspend() {
     if (state?.kind !== 'pay') return;
     ++revision;
     clearTimeout(expires);
-    state = {kind:'pay',id:state.id,version:state.version,method:state.method,paused:true};
+    state = {kind:'pay',id:state.id,version:state.version,method:state.method,target:state.target,paused:true};
     render(errorNotice());
   }
   function showPayment(data, wanted, oldVersion, stamp) {
@@ -178,11 +300,11 @@
     if (qr) preview('/api/shipments/' + id + '/payment-methods/' + method.id + '/qr?v=' + version,
       tr('QR-код для оплаты','收款码') + ' · ' + title(method), {kind:'qr',id,methodId:method.id,version}, stamp);
   }
-  async function open(id, kind, selected, oldVersion) {
+  async function open(id, kind, selected, oldVersion, target) {
     if (child() || !valid(id) || !['cargo','weight','sheet','pay'].includes(kind)) return;
     const stamp = ++revision;
     clearTimeout(expires);
-    state = {id,kind,version:oldVersion,loading:true};
+    state = {id,kind,version:oldVersion,loading:true,target};
     render('<div role="status">' + loading() + '</div>');
     try {
       const data = await fetchData(id,kind !== 'pay');
@@ -191,6 +313,7 @@
       state.loading = false;
       if (kind === 'pay') {
         if (document.hidden) return suspend();
+        if (target && (target.ticket !== data.ticket || (!data.bill && data.quoteSheetId!=null && String(data.quoteSheetId)!==target.quote))) throw Error();
         return showPayment(data,selected,oldVersion,stamp);
       }
       if (Number(data.shipment?.id) !== id) throw Error();
@@ -207,8 +330,8 @@
     if (!state || !view.open || child()) return close();
     const role = button.dataset.tc;
     const {kind,id,version,rows,index} = state;
-    if (role === 'close') return close();
-    if (role === 'retry' || role === 'select') return open(id,kind,button.dataset.key || state.method,version);
+    if (role === 'close') { view.close(); reset(); return; }
+    if (role === 'retry' || role === 'select') return open(id,kind,button.dataset.key || state.method,version,state.target);
     if (role === 'prev' || role === 'next') return gallery((index + (role === 'next' ? 1 : -1) + rows.length) % rows.length);
     if (role === 'zoom') {
       button.textContent = view.querySelector('.tc-frame').classList.toggle('tc-large') ?
@@ -252,12 +375,12 @@
     if (state?.kind !== 'pay' || document.hidden || state.loading) return;
     if (!state.paused && Date.now() - resumedAt < 1000) return;
     resumedAt = Date.now();
-    void open(state.id,'pay',state.method,state.version);
+    void open(state.id,'pay',state.method,state.version,state.target);
   }
   window.addEventListener('cargo-resume',resume);
   window.addEventListener('pagehide',close);
-  new MutationObserver(close).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
-  window.ticketKit = {files,payment,sheetWarning,close};
+  new MutationObserver(() => { close(); resumeInline(); }).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+  window.ticketKit = {files,payment,sheetWarning,close,mount};
 })();
 'use strict';
 
@@ -392,11 +515,11 @@
         + html(q.weight_kg ?? i.weight_kg ?? '—') + tr(' кг',' 公斤') + '<br><b>'
         + (q.amount == null ? tr('Нет оценки','暂未报价') : html(q.amount) + ' ' + html(q.currency)) + '</b></div></article>';
     }).join('');
-    const bill = balance ? invoice(balance.bill, balance.equivalents, s.status === 'cancelled')
+    const bill = balance ? (balance.quotePayment && !balance.bill ? '' : invoice(balance.bill, balance.equivalents, s.status === 'cancelled'))
       : '<div class="bill-meta">' + tr('Счёт недоступен.', '暂时无法读取账单。') + action('retry', tr('Повторить','重试')) + '</div>';
     return back() + '<article class="surface bill-row"><header><div><h2>' + html(s.ticket_number || s.customer_code)
       + '</h2><time>' + time(s.created_at) + '</time></div><span class="badge">' + label(s.status) + '</span></header>'
-      + '<div class="bill-body">' + bill + '</div>' + window.ticketKit.payment(s.id,balance,s.status === 'cancelled')
+      + '<div class="bill-body">' + bill + '</div>' 
       + window.ticketKit.files(detail) + '</article>'
       + '<section class="surface manifest"><div class="manifest-title"><h2>' + tr('Состав отправки','货件清单') + '</h2>' + tools
       + '</div><p class="muted">' + tr('Оценки по посылкам предварительные. К оплате — сумма по счёту.', '单件报价仅供参考，费用以整票账单为准。')
@@ -409,13 +532,14 @@
     const target = host(mode), token = ++revision;
     target.innerHTML = '<p class="surface empty" role="status">' + tr('Загрузка…','加载中…') + '</p>';
     try {
-      let content;
+      let content, paymentData;
       if (active) {
         const id = active;
         const [detail, balance, statement] = await Promise.all([
           api.center({id, detail:true}), api.center({id}).catch(() => null), api.shipmentStatement(id).catch(() => null)
         ]);
         if (token !== revision) return;
+        paymentData = balance;
         content = manifest(detail, balance, statement);
       } else {
         const data = await api.center({mode, offset, query});
@@ -423,6 +547,7 @@
         content = renderList(data);
       }
       target.innerHTML = content;
+      if (active) window.ticketKit.mount(target,paymentData);
     } catch {
       if (token !== revision) return;
       target.innerHTML = (active ? back() : '') + '<div class="surface empty" role="alert">'

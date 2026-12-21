@@ -338,3 +338,30 @@ progress::-webkit-progress-value { background:#069b81 }
   #ticket-view .tc-bar .tc-btn{flex-grow:0}
   #ticket-view .tc-frame.tc-qr{max-height:none}
 }
+
+
+/* Private payment preview scoped to a ticket. */
+.tc-inline[hidden],.tc-inline [hidden]{display:none!important}
+.tc-inline{margin:14px 0;min-width:0;max-width:100%}
+.tc-checkout{border:1px solid #beded7;background:#f0faf7;padding:12px;border-radius:14px;min-width:0}
+.tc-checkout .tc-switch{margin-bottom:10px}
+.tc-panel .tc-switch button[aria-pressed=true],#cc-dialog .tc-panel .tc-switch button[aria-pressed=true]{color:#fff;background:#066456;border-color:#066456}
+.tc-checkout .tc-scan{display:flex;align-items:center;gap:15px;flex-wrap:wrap}
+.tc-checkout .tc-scan-info{min-width:0;flex:1 1 160px;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;overflow-wrap:anywhere;font-weight:400}
+.tc-checkout .tc-scan-info strong{font-size:16px;color:#123c39}
+.tc-checkout .tc-scan-info bdi{font-size:13px;color:#064a40;direction:ltr;user-select:text}
+.tc-checkout .tc-scan-info small{font-size:13px;line-height:1.4;color:#3a535d}
+.tc-checkout .tc-scan-info button.tc-btn,#cc-dialog .tc-checkout .tc-scan-info button.tc-btn{justify-self:start;background:#fff;color:#075e52;border-color:#acd3cb}
+.tc-checkout button.tc-scan-image,#cc-dialog .tc-checkout button.tc-scan-image{border:1px solid #cfdfe7;overflow:hidden;box-sizing:border-box;padding:6px;background:#fff;border-radius:10px;flex:0 1 auto;width:160px;min-height:110px;max-width:100%;color:#3c5568;cursor:zoom-in;margin:0}
+.tc-checkout button.tc-scan-image img,#cc-dialog .tc-checkout button.tc-scan-image img{max-height:230px;display:block;width:100%;height:auto;object-fit:contain;max-width:100%;margin:0;padding:0;border-radius:0;border:0}
+.tc-checkout button.tc-scan-image:focus-visible{outline:3px solid #1673cf}
+.tc-panel.tc-files{padding:10px 0 0;min-width:0}
+.tc-panel.tc-files .tc-tools{display:flex;flex-wrap:wrap;gap:8px}
+.tc-panel.tc-files .tc-tools button.tc-btn,#cc-dialog .tc-panel.tc-files .tc-tools button.tc-btn{flex:1 1 auto}
+.tc-panel.tc-files .tc-tools button:first-child[data-sheet],.tc-panel.tc-files .tc-tools button[data-tc=sheet],#cc-dialog .tc-panel.tc-files button[data-tc=sheet]{background:#1657b6;border-color:#1657b6;color:#fff}
+@media(max-width:530px){
+ .tc-checkout .tc-scan{gap:9px;justify-content:center}
+ .tc-checkout .tc-scan-info{text-align:center;flex-basis:100%}
+ .tc-checkout .tc-scan-info button.tc-btn,#cc-dialog .tc-checkout .tc-scan-info button.tc-btn{justify-self:center}
+}
+
