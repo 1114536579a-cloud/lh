@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('client', {
   add: input => call('packages:add', input),
   remove: id => call('packages:delete', id),
   detail: id => call('package:detail', id),
+  saveGallery: data => call('photo:archive', data),
   savePhoto: id => call('photo:save', id),
   searchPackages: input => call('packages:search', input),
   ship: input => call('shipment:create', input),

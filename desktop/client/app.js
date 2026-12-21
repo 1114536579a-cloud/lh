@@ -680,7 +680,7 @@ function renderPackages() {
       : '—';
     return '<tr' + (checked ? ' class="is-selected"' : '') + '><td>' + check + '</td><td>'
       + '<button type="button" class="text-button tracking" data-package="' + id + '">' + e(item.tracking_number) + '</button>'
-      + window.parcelCheck.badge(item) + window.parcelCheck.actions(item) + '<small>' + e([item.courier, item.description, item.order_reference].filter(Boolean).join(' · ')) + '</small>'
+      + window.parcelCheck.badge(item) + window.parcelCheck.actions(item) + (Number(item.photo_count)>0?'<small>' +t('photos')+' · '+Number(item.photo_count)+'</small>':'') + '<small>' + e([item.courier, item.description, item.order_reference].filter(Boolean).join(' · ')) + '</small>'
       + '</td><td>' + badge(item.status, true) + '</td><td data-caption="' + e(t('weight')) + '">' + formatWeight(item.weight_kg)
       + '</td><td data-caption="' + e(t('arrived')) + '"><time>' + date(item.received_at || item.arrived_at) + '</time></td><td data-caption="' + e(t('sentAt')) + '"><time>' + date(item.dispatched_at)
       + '</time></td><td class="actions"><button type="button" class="text-button" data-package="' + id + '">'
@@ -1135,6 +1135,126 @@ function retentionText(photo) {
   return '';
 }
 
+
+// Shared parcel gallery. All controls are scoped to one rendered parcel.
+const parcelGallery=(()=>{
+ const zh=()=>document.documentElement.lang.toLowerCase().startsWith('zh');
+ const say=(ru,cn)=>zh()?cn:ru;
+ const html=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+ const desktop=!!window.client?.savePhoto;
+ const native=/ Cargo1226\/([0-9.]+)/.exec(navigator.userAgent);
+ const nativeZip=native&&native[1].split('.').reduce((a,b)=>100*a+Number(b),0)>=10313;
+ const saveText=()=>say('Скачать фото','下载照片');
+ function grid(id,photos,describe){
+  const rows=photos.filter(p=>Number.isSafeInteger(+p.id)&&+p.id>0);
+  if(!rows.length)return '';
+  return '<section class="pg" data-pg="'+Number(id)+'"><header><strong>'+say('Фото','照片')+' · '+rows.length+'</strong>'+
+   '<button type="button" class="pg-all" data-pg-act="zip">'+say('Скачать все','下载全部')+' ↓</button></header>'+
+   '<div class="pg-notice" role="status"></div><div class="pg-grid">'+rows.map((p,i)=>{
+    const info=describe(p),url=desktop?p.data:'/api/photos/'+Number(p.id);
+    const src=desktop&&!/^data:image\/(jpeg|png|gif|webp|avif|bmp);base64,/.test(url||'')?'':url;
+    return '<div class="pg-item" data-pic="'+Number(p.id)+'"><button class="pg-thumb" data-pg-act="view" type="button" aria-label="'+html(info.label)+' '+(i+1)+'">'+
+      (src?'<img loading="lazy" alt="'+html(info.label)+'" src="'+html(src)+'">':'<span>'+say('Повторить','重新打开')+'</span>')+
+      '<b>'+(i+1)+'</b></button><div class="pg-caption">'+html(info.label)+'</div><template><b>'+html(info.label)+'</b><time>'+html(info.time)+'</time>'+info.counts+'<small>'+html(info.note)+'</small></template></div>';
+   }).join('')+'</div><small class="pg-help">'+say('Нажмите на фото, чтобы открыть, пролистать или скачать.','点照片看大图和明细，左右滑动切换。')+'</small></section>';
+ }
+ let viewer;
+ function view(grid,index){
+  const rows=[...grid.querySelectorAll('.pg-item')];if(!rows.length)return;
+  viewer?.close();
+  const d=document.createElement('dialog');viewer=d;
+  d.className='pg-view';d.setAttribute('aria-label',say('Просмотр фото','查看照片'));
+  d.innerHTML='<div class="pg-top"><button type="button" class="pg-close" aria-label="'+say('Закрыть','关闭')+'">×</button><strong aria-live="polite"></strong><button type="button" class="pg-save">'+saveText()+'</button></div>'+
+   '<div class="pg-stage"><img draggable="false" alt=""><span hidden></span><button type="button" class="pg-prev" aria-label="'+say('Назад','上一张')+'">‹</button><button type="button" class="pg-next" aria-label="'+say('Далее','下一张')+'">›</button></div><div class="pg-meta"></div><div role="status" class="pg-status"></div>';
+  const get=s=>d.querySelector(s),img=get('img'),msg=get('.pg-stage span'),save=get('.pg-save'),status=get('.pg-status');
+  const unavailable=()=>say('Фото недоступно. Обновите страницу.','照片未加载，请刷新后重试。');
+  img.onerror=()=>{msg.hidden=false;msg.textContent=unavailable()};
+  img.onload=()=>{msg.hidden=true};
+  function change(step){
+   index=(index+step+rows.length)%rows.length;
+   const item=rows[index],source=item.querySelector('img');
+   get('.pg-top strong').textContent=(index+1)+' / '+rows.length;
+   get('.pg-meta').replaceChildren(item.querySelector('template').content.cloneNode(true));
+   get('.pg-meta').scrollTop=0;status.textContent='';
+   img.alt=item.querySelector('.pg-caption').textContent;
+   msg.hidden=!!source;if(source)img.src=source.src;else{img.removeAttribute('src');msg.textContent=unavailable()}
+   for(const b of d.querySelectorAll('.pg-prev,.pg-next'))b.hidden=rows.length<2;
+  }
+  get('.pg-close').onclick=()=>d.close();
+  get('.pg-next').onclick=()=>change(1);get('.pg-prev').onclick=()=>change(-1);
+  d.addEventListener('keydown',ev=>{
+   ev.stopPropagation();if(ev.key==='ArrowLeft')change(-1);
+   if(ev.key==='ArrowRight')change(1);
+   if(ev.key==='Escape'){ev.preventDefault();d.close()}
+  });
+  let start;
+  const stage=get('.pg-stage');
+  stage.addEventListener('touchstart',e=>{start=e.touches.length===1?e.touches[0]:null},{passive:true});
+  stage.addEventListener('touchcancel',()=>{start=null});
+  stage.addEventListener('touchend',e=>{
+   const a=start,b=e.changedTouches[0];start=null;
+   if(!a||!b||e.touches.length||window.visualViewport?.scale>1.02)return;
+   const dx=b.clientX-a.clientX,dy=b.clientY-a.clientY;
+   if(Math.abs(dx)>40&&Math.abs(dx)>1.4*Math.abs(dy))change(dx<0?1:-1);
+  },{passive:true});
+  save.onclick=async()=>{
+   const id=Number(rows[index].dataset.pic);
+   if(desktop){
+    save.disabled=true;
+    try{const r=await window.client.savePhoto(id);status.textContent=r.saved?say('Сохранено','已保存'):''}
+    catch{status.textContent=unavailable()}finally{save.disabled=false}
+   }else download('/api/photos/'+id+'?download=1','');
+  };
+  const watch=new MutationObserver(()=>{if(!grid.isConnected||grid.closest('dialog:not([open]),.modal:not(.is-open),[hidden]'))d.close()});
+  d.onclose=()=>{watch.disconnect();d.remove();if(viewer===d)viewer=null};
+  document.body.append(d);change(0);d.showModal();
+  watch.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class','open']});
+ }
+ function download(url,name){
+  const a=document.createElement('a');a.href=url;if(!native)a.download=name;
+  (viewer?.open?viewer:document.body).append(a);a.click();a.remove();
+ }
+ async function pack(box,b){
+  if(b.disabled)return;
+  const items=[...box.querySelectorAll('.pg-item')],ids=items.map(p=>Number(p.dataset.pic)),id=Number(box.dataset.pg),note=box.querySelector('.pg-notice');
+  if(!Number.isSafeInteger(id)||id<=0||!items.length)return;
+  if(native){
+   if(!nativeZip){note.textContent=say('Обновите приложение для скачивания ZIP.','请更新安卓客户端后下载压缩包。');return}
+   download('/_cargo/parcel-zip?id='+id,'');return;
+  }
+  b.disabled=true;note.textContent=say('Подготовка ZIP…','正在打包…');
+  try{
+   if(desktop){
+    const result=await window.client.saveGallery({id,ids});
+    note.textContent=result.saved?say('Архив сохранён','压缩包已保存'):'';return;
+   }
+   const zip=parcelZip();
+   for(let i=0;i<ids.length;i++){
+    if(!box.isConnected)return;
+    note.textContent=say('Подготовка ZIP','正在打包')+' '+(i+1)+' / '+ids.length;
+    const c=new AbortController(),t=setTimeout(()=>c.abort(),45000);
+    try{
+     const res=await fetch('/api/photos/'+ids[i],{signal:c.signal,credentials:'same-origin',redirect:'error',cache:'no-store'});
+     if(!res.ok)throw Error('photo');
+     zip.add(ids[i],(res.headers.get('Content-Type')||'').split(';')[0].toLowerCase(),new Uint8Array(await res.arrayBuffer()));
+    }finally{clearTimeout(t)}
+   }
+   if(!box.isConnected)return;
+   const link=URL.createObjectURL(new Blob(zip.finish(),{type:'application/zip'})),name='Cargo-1226-'+id+'.zip';
+   const a=document.createElement('a');a.download=name;a.href=link;a.textContent=say('Сохранить ZIP','保存压缩包');
+   note.replaceChildren(a);a.click();setTimeout(()=>{URL.revokeObjectURL(link);a.remove()},120000);
+  }catch{note.textContent=say('Не удалось собрать все фото. Повторите попытку или скачайте по одному.','未能打包全部照片，请重试或逐张下载。')}
+  finally{b.disabled=false}
+ }
+ document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-pg-act]'),box=b?.closest('.pg');if(!box)return;
+  if(b.dataset.pgAct==='zip')void pack(box,b);
+  else view(box,[...box.querySelectorAll('.pg-item')].indexOf(b.closest('.pg-item')));
+ });
+ return grid;
+})();
+
+
 async function downloadPhoto(button) {
   const status = button.nextElementSibling;
   button.disabled = true;
@@ -1162,13 +1282,7 @@ function renderPackageDetail(result) {
     + (dimensions.every(value => value != null) ? ' · ' + t('size') + ' ' + dimensions.map(e).join(' × ') + ' ' + t('dimensionsUnit') : '')
     + '</p><p>' + e(quote.note) + '</p><time>' + date(quote.created_at) + '</time></section>' : '';
   const photoLabel=ph=>ph.photo_type==='inspection'?(lang==='zh'?'验货照片':'Фото проверки'):t(ph.photo_type==='packing'?'photoPacking':'photoArrival');
-  const photosHtml = photos.filter(photo => typeof photo.data === 'string' && /^data:image\/(?:jpeg|png|gif|webp|avif|bmp);base64,/.test(photo.data))
-    .map(photo => '<figure><img loading="lazy" src="' + e(photo.data) + '" alt="' + photoLabel(photo)
-      + '"><figcaption>' + photoLabel(photo) + ' · ' + date(photo.created_at)
-      + '<span class="photo-lifetime">' + e(retentionText(photo)) + '</span></figcaption>'
-      + photoCounts(photo.counts,lang==='zh',e)
-      + (Number.isSafeInteger(+photo.id) && +photo.id > 0 ? '<button class="btn subtle" type="button" data-download-photo="' + Number(photo.id)
-        + '">' + t('photoDownload') + '</button><span class="photo-download-status" role="status"></span>' : '') + '</figure>');
+  const photosHtml=parcelGallery(item.id,photos,ph=>({label:photoLabel(ph),time:date(ph.created_at),counts:photoCounts(ph.counts,lang==='zh',e),note:retentionText(ph)}));
   const history = timeline.map(event => '<li><b>' + t(event.status === 'arrived' ? 'arrivedStatus' : event.status)
     + '</b> · <time>' + date(event.created_at) + '</time><p class="muted">' + e(logDescription(event.note)) + '</p></li>').join('');
   $('#detailBody').innerHTML = '<h2 class="tracking">' + e(item.tracking_number) + '</h2><p>' + badge(item.status, true)
@@ -1177,9 +1291,8 @@ function renderPackageDetail(result) {
     + '<div><span>' + t('sentAt') + '</span><b>' + date(dispatchedAt) + '</b></div><div><span>' + t('weight')
     + '</span><b>' + formatWeight(item.weight_kg) + '</b></div></div>' + quoteBox
     + (!window.cargoForwarder?.child && result.detail.shipment ? '<p><button type="button" class="text-button" data-shipment="' + Number(result.detail.shipment.id) + '">' + t('shipmentCode') + ' · ' + e(result.detail.shipment.ticket_number) + ' ›</button></p>' + quoteSummary(result.detail) : '')
-    + '<section class="gallery"><h3>' + t('photos') + '</h3>' + (photosHtml.length ? '<div class="gallery-items">' + photosHtml.join('') + '</div>' : '')
-    + (photos.length !== photosHtml.length ? '<p class="muted">' + t('photoUnavailable') + '</p>' : '')
-    + (!photos.length ? '<p class="muted">' + t('noPhotos') + '</p>' : '') + '</section>'
+    + (photosHtml||'<p class="muted">'+t('noPhotos')+'</p>')
+    + (photos.some(ph=>!ph.data)?'<p class="muted">'+t('photoUnavailable')+'</p>':'')
     + '<section class="timeline"><h3>' + t('timeline') + '</h3>'
     + (history ? '<ol>' + history + '</ol>' : empty()) + '</section>';
 }

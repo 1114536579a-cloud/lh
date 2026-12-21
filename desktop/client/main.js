@@ -374,6 +374,53 @@ async function parcelPhoto(id, revision) {
   if (revision !== sessionRevision) throw new ApiError(401);
   return {type, bytes};
 }
+
+// ZIP store: photos are already compressed. Keep original bytes and extension.
+function parcelZip(){
+ const table=Uint32Array.from({length:256},(_,i)=>{for(let j=0;j<8;j++)i=i&1?(i>>>1)^0xedb88320:i>>>1;return i});
+ const files=[],directory=[];let size=0,ds=0;
+ function head(n,values){
+  const buf=new Uint8Array(n),v=new DataView(buf.buffer);let o=0;
+  for(const val of values){if(Array.isArray(val)){v.setUint32(o,val[0],true);o+=4}else{v.setUint16(o,val,true);o+=2}}
+  return buf;
+ }
+ return {
+  add(id,mime,bytes){
+   const ext=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/avif':'avif','image/bmp':'bmp'})[mime];
+   if(!ext||!Number.isSafeInteger(id)||id<=0||!bytes.length||size+bytes.length>268435456||files.length>=3*65534)throw Error('archive');
+   const name=new TextEncoder().encode('photo-'+String(files.length/3+1).padStart(3,'0')+'-'+id+'.'+ext);
+   let crc=0xffffffff;for(let i=0;i<bytes.length;i++)crc=table[(crc^bytes[i])&255]^(crc>>>8);
+   const dt=new Date(),fields=[20,0,0,(dt.getHours()<<11)|(dt.getMinutes()<<5)|(dt.getSeconds()>>1),((dt.getFullYear()-1980)<<9)|((dt.getMonth()+1)<<5)|dt.getDate(),[(~crc)>>>0],[bytes.length],[bytes.length],name.length,0];
+   files.push(head(30,[[0x04034b50],...fields]),name,bytes);
+   directory.push(head(46,[[0x02014b50],20,...fields,0,0,0,[0],[size]]),name);
+   size+=30+name.length+bytes.length;ds+=46+name.length;
+  },
+  finish(){
+   const n=files.length/3;if(!n)throw Error('empty');
+   return [...files,...directory,head(22,[[0x06054b50],0,0,n,n,[ds],[size],0])];
+  }
+ };
+}
+
+
+async function saveGallery(input) {
+  const revision=sessionRevision,id=recordId(input?.id);
+  if(!Array.isArray(input.ids)||!input.ids.length)throw new ApiError(400);
+  const photos=(await api('packages/'+id+'/photos')).photos;
+  if(!photos?.length||input.ids.length!==photos.length||!photos.every((photo,i)=>photo.id===input.ids[i]))throw new ApiError(409);
+  if(revision!==sessionRevision)throw new ApiError(401);
+  const {canceled,filePath}=await dialog.showSaveDialog(win,{defaultPath:'Cargo-1226-'+id+'.zip',filters:[{name:'ZIP',extensions:['zip']}]});
+  if(canceled||!filePath)return {saved:false};
+  const zip=parcelZip();
+  for(const ph of photos){
+    const {bytes,type}=await parcelPhoto(ph.id,revision);
+    zip.add(recordId(ph.id),type,bytes);
+  }
+  if(revision!==sessionRevision)throw new ApiError(401);
+  const name=/\.zip$/i.test(filePath)?filePath:filePath+'.zip';
+  await fs.promises.writeFile(name,zip.finish(),{flag:name===filePath?'w':'wx'});
+  return {saved:true};
+}
 async function saveParcelPhoto(input) {
   const id = recordId(input), revision = sessionRevision;
   const {type, bytes} = await parcelPhoto(id, revision);
@@ -583,6 +630,7 @@ function bindHandlers() {
   handle('packages:inspections',ids=>api('inspections?ids='+ids.join(',')));
   handle('packages:delete', id => api('packages/' + recordId(id), { method: 'DELETE' }));
   handle('package:detail', packageDetail);
+  handle('photo:archive', saveGallery);
   handle('photo:save', saveParcelPhoto);
   handle('packages:search', input => api('packages?' + searchQuery(input, ['', 'ready', 'pending', 'warehouse', 'dispatched', 'exceptions'])));
   handle('shipment:create', input => api('shipments', { method: 'POST', body: input }));
