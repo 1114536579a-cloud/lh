@@ -191,3 +191,6 @@ body dialog.qc-gallery>header{position:static;display:flex;align-items:center;ju
 body dialog.qc-gallery>header button{width:auto;min-height:40px;border-radius:9px;border:1px solid #ccd8e6;padding:6px 12px;color:#154577;background:white;cursor:pointer}
 @media(max-width:740px){body button.qc-badge[data-qc-view]{min-height:44px}body dialog.qc-gallery{padding:12px}}
 
+body[data-fw=child] .fw .fw-simple .qc-pick {color:#173655;padding:9px 10px}
+body[data-fw=child] .fw .fw-simple .qc-pick .qc-head strong {font-size:14px;color:#123152}
+body[data-fw=child] .fw .fw-simple .qc-pick p {color:#465d77;margin:3px 0 8px}

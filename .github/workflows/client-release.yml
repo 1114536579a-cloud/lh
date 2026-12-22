@@ -19,7 +19,7 @@ jobs:
               desktop/client/dist/Cargo-1226-Windows-*.exe
               desktop/client/dist/Cargo-1226-Windows-*.exe.blockmap
               desktop/client/dist/latest.yml
-          - os: macos-15
+          - os: macos-latest
             platform: mac
             command: npm run build:mac -- --arm64
             files: |

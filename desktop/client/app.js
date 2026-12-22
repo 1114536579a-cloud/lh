@@ -177,6 +177,12 @@ function watch(root,fetchState,update){
    const ids=[...new Set([...badges.map(el=>+el.dataset.qcId),...asks.map(el=>+el.dataset.qcAsk)])].slice(0,300);const data=await fetchState(ids);
    if(!root())return;
    const byId=new Map(data.items.map(p=>[p.id,p]));
+   // A requested parcel can arrive while the customer is still typing.
+   for(const p of data.items){
+    if(Number.isSafeInteger(+p.id)&&(p.received_at||!['submitted','in_transit'].includes(p.status))){
+     document.querySelectorAll('[data-qc-del="'+Number(p.id)+'"]').forEach(button=>button.remove());
+    }
+   }
    for(const ask of asks){
     const p=byId.get(+ask.dataset.qcAsk);
     if(p&&ask.isConnected&&!jobs.has(+p.id))ask.outerHTML=badge(p);
