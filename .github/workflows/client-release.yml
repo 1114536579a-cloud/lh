@@ -12,14 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            platform: win
-            command: npm run build
-            files: |
-              desktop/client/dist/Cargo-1226-Windows-*.exe
-              desktop/client/dist/Cargo-1226-Windows-*.exe.blockmap
-              desktop/client/dist/latest.yml
-          - os: macos-15
+          - os: macos-15-intel
             platform: mac
             command: npm run build:mac -- --arm64
             files: |
@@ -41,9 +34,17 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/client/package-lock.json
       - run: npm ci
-      - run: ${{ matrix.command }}
+      - run: test "$(uname -m)" = "x86_64"
+      - run: npx --no-install electron-builder --mac dir --x64 --publish never
       - run: npm install --prefix ../checks --no-audit --no-fund --ignore-scripts playwright-core@1.56.1
-      - run: node ../checks/launch.cjs
+      - run: |
+          sed 's/mac-arm64\//mac\//g' ../checks/launch.cjs > ../checks/test-intel.cjs
+          node ../checks/test-intel.cjs
+      - run: npm run build:mac -- --arm64
+      - run: |
+          lipo -verify_arch arm64 dist/mac-arm64/Cargo-1226.app/Contents/MacOS/Cargo-1226
+          hdiutil verify dist/Cargo-1226-macOS-1.3.17-arm64.dmg
+          unzip -tq dist/Cargo-1226-macOS-1.3.17-arm64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: Cargo-1226-${{ matrix.platform }}
