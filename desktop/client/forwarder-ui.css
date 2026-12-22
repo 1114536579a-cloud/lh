@@ -173,3 +173,21 @@ body .qc-feedback.qc-failed {background:#a42135}
 body .qc-ops button[data-qc-number-ref]{min-width:0!important;padding:7px 11px!important;text-align:center!important;white-space:normal!important}
 @media(max-width:740px){body .qc-ops button[data-qc-number-ref]{min-height:44px!important}}
 
+
+/* Inspection requests are attached to the tracking number, independently of delivery status. */
+body .qc-badge[data-qc-stage]{display:flex;align-items:center;gap:6px;box-sizing:border-box;width:fit-content;max-width:100%;min-height:28px;height:auto;min-width:0;margin:5px 0;padding:5px 8px;border-radius:8px;border:1px solid #efbd75;color:#87410a;background:#fff2d7;box-shadow:none;white-space:normal;overflow-wrap:anywhere;text-align:left;line-height:1.3;font-family:inherit;font-size:13px;font-weight:650;letter-spacing:0}
+body .qc-badge[data-qc-stage] svg{flex:none}
+body .qc-badge[data-qc-stage=arrive]{color:#583995;background:#f2edff;border-color:#d7c8fb}
+body .qc-badge[data-qc-stage=photo]{color:#015947;background:#dcf8ee;border-color:#99deca}
+body .qc-badge[data-qc-stage=retired],body .qc-badge[data-qc-stage=absent]{color:#435269;background:#eef2f7;border-color:#d6dfeb}
+body button.qc-badge[data-qc-view]{cursor:pointer;min-height:35px}
+body button.qc-badge[data-qc-view]:hover{background:#c7f3e5;border-color:#23836b}
+body button.qc-badge[data-qc-view]:focus-visible{outline:3px solid #2d73b9;outline-offset:2px}
+body .qc-fw-id{max-width:100%}
+body .qc-fw-id .qc-badge{margin-left:26px;max-width:calc(100% - 26px)}
+body dialog.qc-gallery{box-sizing:border-box;padding:18px;border:1px solid #d6e1ec;border-radius:18px;width:min(820px,94vw);max-height:85vh;background:#fff;color:#142d46;overflow:auto;margin:auto}
+body dialog.qc-gallery::backdrop{background:#0d253b80}
+body dialog.qc-gallery>header{position:static;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:0;background:none;padding:0;margin:0 0 12px;overflow-wrap:anywhere;color:inherit}
+body dialog.qc-gallery>header button{width:auto;min-height:40px;border-radius:9px;border:1px solid #ccd8e6;padding:6px 12px;color:#154577;background:white;cursor:pointer}
+@media(max-width:740px){body button.qc-badge[data-qc-view]{min-height:44px}body dialog.qc-gallery{padding:12px}}
+

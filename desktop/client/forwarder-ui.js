@@ -402,8 +402,8 @@
         '<div class="fw-actions">'+button('invite',titles().invite)+caption(t('По общей ссылке заявки требуют вашего одобрения.','通过通用邀请链接注册的客户，需你审核。'))+'</div>');
   }
 
-  function line(title,sub,tools='',body=''){
-    return '<article class="fw-row"><div><strong>'+e(title)+'</strong>'+caption(sub)+'</div><div class="fw-actions">'+tools+'</div>'+body+'</article>';
+  function line(title,sub,tools='',body='',parcel=null){
+    return '<article class="fw-row"><div><strong>'+e(title)+'</strong>'+(parcel?window.parcelCheck?.badge(parcel)||'':'')+caption(sub)+'</div><div class="fw-actions">'+tools+'</div>'+body+'</article>';
   }
   function shareUrl(value,lang=zh()?'zh':'ru'){
     const u=new URL(value);
@@ -594,13 +594,13 @@
     return block(titles().parcels+' · '+(work?.paging?.total??list.length),search(t('Трек-номер, товар, код','搜索单号、货物或唛头'),menu+statusOptions(stateFilter,'data-fw-status'))+
       txt('Номера появляются после регистрации. Отправить посылку можно после приёмки. Выбор сохраняется на других страницах и при смене клиента.','客户添加单号后会显示在这里。仓库签收后即可勾选。翻页或切换客户会保留已选单号，可合为一票。')+pageControls()+
       tools+(selected.size?'<div class="fw-pick fw-send"><strong>'+e(groups.join(' · '))+'</strong>'+
-        '<details class="fw-fold"><summary>'+e(t('Проверить выбранные номера','核对全部已选单号'))+'</summary><div class="fw-lines">'+ps.map(p=>line(p.tracking_number,responsible(p)+(ready(p)?'':t(' · Проверьте статус или владельца',' · 请核对状态或归属')),button('unpick',t('Убрать','移除'),p.id))).join('')+'</div></details>'+
+        '<details class="fw-fold"><summary>'+e(t('Проверить выбранные номера','核对全部已选单号'))+'</summary><div class="fw-lines">'+ps.map(p=>line(p.tracking_number,responsible(p)+(ready(p)?'':t(' · Проверьте статус или владельца',' · 请核对状态或归属')),button('unpick',t('Убрать','移除'),p.id),'',p)).join('')+'</div></details>'+
         form('direct',field(t('Комментарий (необязательно)','发货备注（选填）'),'note','','maxlength="500"'),t('Подать заявку','提交发货申请')+' · '+selected.size)+
         (ps.every(canAssign)?'<details class="fw-fold"><summary>'+e(t('Привязать к клиенту вместо отправки','将主唛头货物分配给客户'))+'</summary>'+form('assign',assignTo,t('Передать выбранные посылки','分配所选包裹'))+'</details>':'')+'</div>':'')+
-      (list.map(p=>'<article class="fw-item"><label><input type="checkbox" data-fw-pick="'+Number(p.id)+'" '+(selected.has(+p.id)?'checked':'')+(ready(p)||selected.has(+p.id)?'':' disabled')+'><span><b>'+e(p.tracking_number)+'</b>'+
-        caption([responsible(p),p.description,p.weight_kg!=null?weight(p.weight_kg):'',p.received_at?fmtDate(p.received_at):''].filter(Boolean).join(' · '))+'</span></label>'+
-        '<div class="fw-actions">'+status(p.status)+(ready(p)?'<span class="fw-status fw-good">'+e(t('Можно отправить','可发货'))+'</span>':(!p.received_at&&['submitted','in_transit','arrived'].includes(p.status)?caption(t('До приёмки','待入库')):''))+(window.parcelCheck?.badge(p)||'')+(window.parcelCheck?.actions?.(p,child()||own(p),!!work?.offline)||'')+(p.photo_count?caption(t('Фото · ','照片 · ')+p.photo_count):'')+
-        button('detail',t('Детали','详情'),p.id)+'</div></article>').join('')||empty())+
+      (list.map(p=>'<article class="fw-item"><div class="qc-fw-id"><label><input type="checkbox" data-fw-pick="'+Number(p.id)+'" '+(selected.has(+p.id)?'checked':'')+(ready(p)||selected.has(+p.id)?'':' disabled')+'><span><b>'+e(p.tracking_number)+'</b>'+
+        caption([responsible(p),p.description,p.weight_kg!=null?weight(p.weight_kg):'',p.received_at?fmtDate(p.received_at):''].filter(Boolean).join(' · '))+'</span></label>'+(window.parcelCheck?.badge(p)||'')+'</div>'+
+        '<div class="fw-actions">'+status(p.status)+(ready(p)?'<span class="fw-status fw-good">'+e(t('Можно отправить','可发货'))+'</span>':(!p.received_at&&['submitted','in_transit','arrived'].includes(p.status)?caption(t('До приёмки','待入库')):''))+(window.parcelCheck?.actions?.(p,child()||own(p),!!work?.offline)||'')+(p.photo_count?caption(t('Фото · ','照片 · ')+p.photo_count):'')+
+        (own(p)?button('detail',t('Детали','详情'),p.id):Number(p.photo_count)>0&&!p.inspection_photo_id?button('detail',t('Фото посылки','货件照片'),p.id):'')+'</div></article>').join('')||empty())+
       pageControls()+(selected.size?'<div class="fw-review-pick">'+action('reviewPick',t('Перейти к заявке','核对并申请发货')+' · '+selected.size)+'</div>':''),
       '<div class="fw-actions">'+button('reload',t('Обновить','刷新'))+action('register',titles().register,Number(clientFilter)||'')+'</div>');
   }
@@ -615,7 +615,7 @@ function claims(){
     let last=0;
     const choices=rows.map(p=>{
       const header=last===p.shipment_id?'':'<h4>'+e(p.ticket_number)+'</h4>';last=p.shipment_id;
-      return header+'<label class="fw-extra-row"><input data-extra-pick type="checkbox" value="'+Number(p.id)+'"><span><strong>'+e(p.tracking_number)+'</strong>'+caption(fmtDate(p.scanned_at)+(p.weight_kg!=null?' · '+weight(p.weight_kg):''))+'</span></label>';
+      return header+'<label class="fw-extra-row"><input data-extra-pick type="checkbox" value="'+Number(p.id)+'"><span><strong>'+e(p.tracking_number)+'</strong>'+(window.parcelCheck?.badge(p,false)||'')+caption(fmtDate(p.scanned_at)+(p.weight_kg!=null?' · '+weight(p.weight_kg):''))+'</span></label>';
     }).join('');
     const controls='<div class="fw-head">'+button('extraAll',t('Вся страница','全选本页'))+'<strong data-extra-total aria-live="polite">'+e(t('Выбрано ','已选 '))+'0 / '+rows.length+'</strong></div>';
     const dest=select(t('Получатель','分配给'),'customerId',listOpt('')+opt(host.user.id,ctx.agentCode+t(' · Оставить себе',' · 留在主唛头'),''),'required');
@@ -627,7 +627,7 @@ function claims(){
     if(p)p.textContent=t('Выбрано ','已选 ')+Array.from(all).filter(el=>el.checked).length+' / '+all.length;
   }
   function contents(items){
-    return '<div class="fw-lines">'+items.map(p=>line(p.tracking_number,[p.extra_decision==="pending"?titles().claims:p.customer_code,weight(p.weight_kg),p.scanned_at?fmtDate(p.scanned_at):''].filter(Boolean).join(' · '),status(p.status))).join('')+'</div>';
+    return '<div class="fw-lines">'+items.map(p=>line(p.tracking_number,[p.extra_decision==="pending"?titles().claims:p.customer_code,weight(p.weight_kg),p.scanned_at?fmtDate(p.scanned_at):''].filter(Boolean).join(' · '),status(p.status),'',p)).join('')+'</div>';
   }
   function requestList(){
     const chosen=markedRequests();
@@ -771,7 +771,7 @@ function simple(){
       (list.map(p=>line(p.tracking_number,[
           p.received_at?t('Принято ','入库 ')+fmtDate(p.received_at):'',
           p.ticket_number?t('Партия ','货号 ')+p.ticket_number:'',p.dispatched_at?t('Отправлено ','出库 ')+fmtDate(p.dispatched_at):''
-        ].filter(Boolean).join(' · ')||t('Ожидает приёмки','等待仓库签收'),status(p.status)+(window.parcelCheck?.badge(p)||'')+(window.parcelCheck?.actions?.(p,child()||own(p),!!work?.offline)||'')+((p.inspection_requested||Number(p.photo_count)>0)&&!work.offline?button('qcDetail',p.inspection_requested?t('Проверка и фото','验货照片'):t('Фото посылки','货件照片'),p.id):''))).join('')||
+        ].filter(Boolean).join(' · ')||t('Ожидает приёмки','等待仓库签收'),status(p.status)+(window.parcelCheck?.actions?.(p,child()||own(p),!!work?.offline)||'')+(Number(p.photo_count)>0&&!p.inspection_photo_id&&!work.offline?button('qcDetail',t('Фото посылки','货件照片'),p.id):''),'',p)).join('')||
           empty(filter||clientFilter?t('Совпадений нет.','没有匹配的单号。'):t('Добавьте трек-номер выше, чтобы следить за посылкой.','在上方填写单号，随后可在此查看状态。')))+
       pageControls():
         empty(t('Загрузка статусов…','正在读取包裹状态…'));
@@ -947,7 +947,11 @@ const pages={home,claims,clients:clientList,review,edit:editClient,create:editCl
         const requestIds=[...chosenRequests];if(!requestIds.length)throw Error('SELECT');
         return confirmAction(t('Отклонить заявки: ','确认拒绝申请数 ')+requestIds.length+'?',()=>post('dispatch',{requestIds,action:'decline'},'requests'));
       }
-      case 'detail':return host.detail(+id);
+      case 'detail':{
+        const p=packages().find(x=>+x.id===+id);
+        if(!p||work.offline)return;
+        return own(p)?host.detail(+id):window.parcelCheck.gallery(+id,p.tracking_number);
+      }
       case 'extraAll':{
         const all=Array.from(root.querySelectorAll('[data-extra-pick]')),check=all.some(p=>!p.checked);
         all.forEach(p=>p.checked=check);return extraTotal();

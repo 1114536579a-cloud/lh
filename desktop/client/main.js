@@ -442,6 +442,12 @@ async function packageDetail(id) {
   const revision = sessionRevision;
   const root = 'packages/' + recordId(id);
   const [detail, gallery, quote] = await Promise.all([api(root), api(root + '/photos'), api(root + '/quote')]);
+  await loadPhotoBytes(gallery, revision);
+  return { detail, gallery, quote };
+}
+
+async function loadPhotoBytes(gallery, revision) {
+  if (revision !== sessionRevision) throw new ApiError(401);
   const photos = gallery.photos || [];
   for (let i=0; i<photos.length; i+=3) {
     await Promise.allSettled(photos.slice(i,i+3).map(async photo => {
@@ -451,7 +457,7 @@ async function packageDetail(id) {
     }));
     if (revision !== sessionRevision) throw new ApiError(401);
   }
-  return { detail, gallery, quote };
+  return gallery;
 }
 
 async function addTrackingNumbers(input) {
@@ -630,6 +636,10 @@ function bindHandlers() {
   handle('packages:inspections',ids=>api('inspections?ids='+ids.join(',')));
   handle('packages:delete', id => api('packages/' + recordId(id), { method: 'DELETE' }));
   handle('package:detail', packageDetail);
+  handle('package:gallery', async id => {
+    const revision = sessionRevision;
+    return loadPhotoBytes(await api('packages/' + recordId(id) + '/photos'), revision);
+  });
   handle('photo:archive', saveGallery);
   handle('photo:save', saveParcelPhoto);
   handle('packages:search', input => api('packages?' + searchQuery(input, ['', 'ready', 'pending', 'warehouse', 'dispatched', 'exceptions'])));

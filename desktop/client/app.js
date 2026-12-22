@@ -45,11 +45,24 @@
   const numbers=normalize(f.elements.tracking.value).filter(n=>stores.get(f)?.has(n));
   return numbers.length?{inspectionNumbers:numbers}:{};
  }
- function badge(p){
-  if(!p?.inspection_requested)return '';
-  const done=!!p.inspection_photo_id;
-  const label=done?t('Фото готовы','验货照已上传'):p.received_at?t('Ждёт проверки','待验货拍照'):t('Проверка при приёмке','到仓需验货拍照');
-  return '<span class="qc-badge'+(done?' qc-done':'')+'" data-qc-id="'+Number(p.id)+'" data-qc-photo="'+Number(p.inspection_photo_id||0)+'">'+label+'</span>';
+ const camera='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3Z" stroke-linejoin="round"/><circle cx="12" cy="13" r="4"/></svg>';
+ function badge(p,open=true){
+  if(!Number(p?.inspection_requested))return '';
+  const id=Number(p.id),photo=Number(p.inspection_photo_id)||0;
+  const stage=photo?'photo':Number(p.inspection_retired)?'retired':
+   Number(p.inspection_waiting)?'pending':(p.dispatched_at||p.scanned_at||['dispatched','completed'].includes(p.status))?'absent':
+   (p.received_at||['received','inspection','waiting_consolidation','packed'].includes(p.status))?'pending':'arrive';
+  const canView=open&&photo>0&&Number.isSafeInteger(id)&&id>0;
+  const labels={
+   arrive:t('Фото запрошено · ждём посылку','已申请拍照 · 待到仓'),
+   pending:t('Фото запрошено · ждём фото','已申请拍照 · 待拍'),
+   absent:t('Фото запрошено · фото нет','已申请拍照 · 暂无照片'),
+   retired:t('Срок хранения фото истёк','已拍照 · 照片已到期'),
+   photo:t('Фото готовы','已拍照')+(canView?t(' · Открыть ›',' · 查看 ›'):'')
+  };
+  const tag=canView?'button':'span';
+  return '<'+tag+(canView?' type="button" data-qc-view="'+id+'"':'')+' class="qc-badge'+(photo?' qc-done':'')+
+   '" data-qc-stage="'+stage+'" data-qc-id="'+id+'" data-qc-photo="'+photo+'" data-qc-open="'+Number(!!open)+'">'+camera+labels[stage]+'</'+tag+'>';
  }
  document.addEventListener('input',e=>{if(e.target.name==='tracking')paint(e.target.form)});
  const jobs=new Set();
@@ -58,10 +71,9 @@
   if(!Number.isSafeInteger(id)||id<1||!p.tracking_number||p.dispatched_at||p.scanned_at||
     !['submitted','in_transit','arrived','received','inspection','waiting_consolidation','packed','exception'].includes(p.status))return '';
   const canDelete=allowDelete&&!p.arrived_at&&!p.received_at&&!Number(p.photo_count)&&['submitted','in_transit'].includes(p.status);
-  const ask=!p.inspection_requested&&!p.inspection_photo_id;
+  const ask=!Number(p.inspection_requested)&&!Number(p.inspection_photo_id)&&!Number(p.inspection_retired);
   if(!canDelete&&!ask)return '';
   const attrs=' type="button" data-write'+(offline?' disabled':'')+' data-qc-number-ref="'+encodeURIComponent(String(p.tracking_number))+'"';
-  const camera='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3Z" stroke-linejoin="round"/><circle cx="12" cy="13" r="4"/></svg>';
   return '<span class="qc-ops">'+(ask?'<button'+attrs+' data-qc-ask="'+id+'">'+camera+t('Проверка и фото','申请验货拍照')+'</button>':'')+
     (canDelete?'<button'+attrs+' data-qc-del="'+id+'">'+t('Удалить номер','删除单号')+'</button>':'')+'</span>';
  }
@@ -83,8 +95,37 @@
   (document.querySelector('dialog[open]')||document.body).append(node);
   setTimeout(()=>node.remove(),failed?6500:3100);
  }
+ // Always use the server-scoped gallery. An agent may view shared photos without opening a downstream customer's private details.
+ async function gallery(id,number){
+  if(!Number.isSafeInteger(id)||id<1)return;
+  const dlg=document.createElement('dialog');
+  dlg.className='qc-gallery';dlg.setAttribute('aria-label',t('Фото посылки','货件照片'));
+  dlg.innerHTML='<header><strong></strong><button type="button">'+t('Закрыть','关闭')+'</button></header><div role="status"></div>';
+  dlg.querySelector('strong').textContent=number||t('Фото посылки','货件照片');
+  dlg.querySelector('button').onclick=()=>dlg.close();
+  const panel=dlg.querySelector('div');
+  panel.textContent=t('Загружаем фото…','正在加载照片…');
+  dlg.addEventListener('close',()=>dlg.remove(),{once:true});
+  document.body.append(dlg);dlg.showModal();
+  try{
+   const data=await window.client.gallery(id);
+   if(!dlg.open)return;
+   panel.innerHTML=packageGallery(id,data.photos||[])||t('Пока нет фотографий.','暂无照片。');
+  }catch{
+   if(dlg.open)panel.textContent=t('Не удалось открыть фото. Обновите список и попробуйте снова.','无法打开照片，请刷新列表后重试。');
+  }
+ }
  function bind(ops){
   document.addEventListener('click',async event=>{
+   const view=event.target.closest?.('button[data-qc-view]');
+   if(view){
+    event.preventDefault();event.stopImmediatePropagation();
+    if(ops.account()&&!view.disabled){
+     const row=view.closest('tr,.fw-row,.fw-item,.manifest-line,.ticket-item,.activity-row,.client-recent,.parcel-trail article');
+     return gallery(Number(view.dataset.qcView),row?.querySelector('.tracking,[data-package],.fw-row>div>strong,.fw-item label b,article>b')?.textContent);
+    }
+    return;
+   }
    const btn=event.target.closest?.('button[data-qc-ask],button[data-qc-del]');
    if(!btn)return;
    event.preventDefault();event.stopImmediatePropagation();
@@ -121,7 +162,7 @@
    }
   },true);
  }
- window.parcelCheck={paint,payload,badge,actions,bind};
+ window.parcelCheck={paint,payload,badge,actions,bind,gallery};
 
 // Recheck only visible inspection requests. Preserve typed numbers, selection and scroll.
 function watch(root,fetchState,update){
@@ -129,20 +170,26 @@ function watch(root,fetchState,update){
  async function check(){
   if(busy||document.hidden||!root())return;
   const badges=Array.from(document.querySelectorAll('[data-qc-id]')).filter(el=>el.getClientRects().length);
-  if(!badges.length)return;
+  const asks=Array.from(document.querySelectorAll('#forwarder [data-qc-ask]:not(:disabled)')).filter(el=>el.getClientRects().length);
+  if(!badges.length&&!asks.length)return;
   busy=true;
   try{
-   const ids=[...new Set(badges.map(el=>+el.dataset.qcId))].slice(0,300);const data=await fetchState(ids);
+   const ids=[...new Set([...badges.map(el=>+el.dataset.qcId),...asks.map(el=>+el.dataset.qcAsk)])].slice(0,300);const data=await fetchState(ids);
    if(!root())return;
    const byId=new Map(data.items.map(p=>[p.id,p]));
+   for(const ask of asks){
+    const p=byId.get(+ask.dataset.qcAsk);
+    if(p&&ask.isConnected&&!jobs.has(+p.id))ask.outerHTML=badge(p);
+   }
    let opened=null;
    for(const el of badges){
     const p=byId.get(+el.dataset.qcId);
     if(!p||!el.isConnected)continue;
     const changed=+el.dataset.qcPhoto!==Number(p.inspection_photo_id||0);
-    if(changed&&el.closest('#detailBody,#detailContent')){opened=p;continue}
-    const html=badge(p);
-    if(el.outerHTML!==html)el.outerHTML=html;
+    if(changed&&el.closest('#detailBody,#detailContent')&&!el.closest('.ticket-item')){opened=p;continue}
+    const html=badge(p,el.dataset.qcOpen!=='0');
+    const stage=html.match(/data-qc-stage="([^"]+)"/)?.[1];
+    if(changed||el.dataset.qcStage!==stage)el.outerHTML=html;
    }
    if(opened)await update(opened.id);
   }catch{}finally{busy=false}
@@ -1058,7 +1105,7 @@ function showSelectionDialog() {
   const selected = [...state.selection].map(findPackage).filter(supportsShipment);
   if (!selected.length) return;
   text('#requestSummary', t('mark') + ' ' + mark() + ' · ' + t('selected') + ' ' + selected.length);
-  $('#requestPreview').innerHTML = selected.map(item => '<div class="tracking">' + e(item.tracking_number) + '</div>').join('');
+  $('#requestPreview').innerHTML = selected.map(item => '<div class="tracking">' + e(item.tracking_number) + window.parcelCheck.badge(item,false) + '</div>').join('');
   $('#requestForm').reset();
   openDialog('requestDialog');
 }
@@ -1269,6 +1316,10 @@ async function downloadPhoto(button) {
   }
 }
 
+function packageGallery(id,photos){
+  const photoLabel=ph=>ph.photo_type==='inspection'?(lang==='zh'?'验货照片':'Фото проверки'):t(ph.photo_type==='packing'?'photoPacking':'photoArrival');
+  return parcelGallery(id,photos,ph=>({label:photoLabel(ph),time:date(ph.created_at),counts:photoCounts(ph.counts,lang==='zh',e),note:retentionText(ph)}));
+}
 function renderPackageDetail(result) {
   const item = result.detail.package, quote = window.cargoForwarder?.child ? null : result.quote?.quote;
   const photos = result.gallery?.photos || [];
@@ -1281,13 +1332,12 @@ function renderPackageDetail(result) {
     + '</b><p>' + t('weight') + ' · ' + formatWeight(quote.weight_kg ?? item.weight_kg)
     + (dimensions.every(value => value != null) ? ' · ' + t('size') + ' ' + dimensions.map(e).join(' × ') + ' ' + t('dimensionsUnit') : '')
     + '</p><p>' + e(quote.note) + '</p><time>' + date(quote.created_at) + '</time></section>' : '';
-  const photoLabel=ph=>ph.photo_type==='inspection'?(lang==='zh'?'验货照片':'Фото проверки'):t(ph.photo_type==='packing'?'photoPacking':'photoArrival');
-  const photosHtml=parcelGallery(item.id,photos,ph=>({label:photoLabel(ph),time:date(ph.created_at),counts:photoCounts(ph.counts,lang==='zh',e),note:retentionText(ph)}));
+  const photosHtml=packageGallery(item.id,photos);
   const history = timeline.map(event => '<li><b>' + t(event.status === 'arrived' ? 'arrivedStatus' : event.status)
     + '</b> · <time>' + date(event.created_at) + '</time><p class="muted">' + e(logDescription(event.note)) + '</p></li>').join('');
   $('#detailBody').innerHTML = '<h2 class="tracking">' + e(item.tracking_number) + '</h2><p>' + badge(item.status, true)
     + ' <span class="muted">' + e([item.courier, item.description].filter(Boolean).join(' · ')) + '</span></p>'
-    + window.parcelCheck.badge(item) + window.parcelCheck.actions(item) + '<div class="facts"><div><span>' + t('arrived') + '</span><b>' + intakeTime + '</b></div>'
+    + window.parcelCheck.badge(item,false) + window.parcelCheck.actions(item) + '<div class="facts"><div><span>' + t('arrived') + '</span><b>' + intakeTime + '</b></div>'
     + '<div><span>' + t('sentAt') + '</span><b>' + date(dispatchedAt) + '</b></div><div><span>' + t('weight')
     + '</span><b>' + formatWeight(item.weight_kg) + '</b></div></div>' + quoteBox
     + (!window.cargoForwarder?.child && result.detail.shipment ? '<p><button type="button" class="text-button" data-shipment="' + Number(result.detail.shipment.id) + '">' + t('shipmentCode') + ' · ' + e(result.detail.shipment.ticket_number) + ' ›</button></p>' + quoteSummary(result.detail) : '')
@@ -1393,7 +1443,7 @@ function renderShipmentDetail(result, onlyUnscanned) {
       : item.source === 'warehouse' ? 'sourceWarehouse' : 'sourceCustomer';
     const intake = reason === 'missed_intake' && !item.received_at ? t('noIntakeScan') : date(item.received_at);
     return '<div class="ticket-item' + (active && !item.scanned_at && !hasOperationStage ? ' is-unscanned' : '') + '"><div><button type="button" class="text-button tracking" data-package="'
-      + Number(item.id) + '">' + e(item.tracking_number) + '</button><small data-source="' + e(reason || item.source || '') + '">' + t(sourceKey)
+      + Number(item.id) + '">' + e(item.tracking_number) + '</button>' + window.parcelCheck.badge(item) + '<small data-source="' + e(reason || item.source || '') + '">' + t(sourceKey)
       + '</small></div><div>' + badge(item.status, true) + '<small>' + (item.box_code
         ? t('boxCode') + ' · ' + e(item.box_code) : item.picked_at ? t('picked') + ' · ' + date(item.picked_at, true) : t(label)) + '</small></div>'
       + '<div><small>' + t('arrived') + ' · ' + intake + '</small><small>'
@@ -2027,6 +2077,8 @@ if(window.client?.requestInspection)window.parcelCheck.bind({
   const dialog=$('#detailDialog');
   if(removed&&dialog.open){state.detail=null;dialog.close()}
   await refresh({skipForwarder:true});
+  const history=state.history.packages;
+  if(history?.input&&!readOnly())await searchHistory('packages',history.offset||0,history.input);
   if(window.cargoForwarder?.enabled)await window.cargoForwarder.sync(state.user,true);
   if(!removed&&dialog.open&&dialog.querySelector('[data-qc-id="'+id+'"]'))await detail('package',id);
  }

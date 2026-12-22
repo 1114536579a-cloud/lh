@@ -509,7 +509,7 @@
       const source = label(i.source_reason || i.source || 'customer');
       const scanned = i.scanned_at || i.dispatched_at;
       return '<article class="manifest-line"><div><button class="text-button" data-package="' + Number(i.id) + '">'
-        + html(i.tracking_number) + '</button><br><small>' + source + '</small></div><div><small>' + tr('Приёмка ','入库 ')
+        + html(i.tracking_number) + '</button>'+window.parcelCheck.badge(i)+'<br><small>' + source + '</small></div><div><small>' + tr('Приёмка ','入库 ')
         + time(i.received_at) + '</small><br><small>' + (scanned ? tr('Отправка ','出库 ') + time(scanned)
           : s.status === 'cancelled' ? label('cancelled') : tr('Не отправлено','未出库')) + '</small></div><div>'
         + html(q.weight_kg ?? i.weight_kg ?? '—') + tr(' кг',' 公斤') + '<br><b>'
