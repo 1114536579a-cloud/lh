@@ -4,6 +4,11 @@
  'use strict';
  const zn=()=>document.documentElement.lang.toLowerCase().startsWith('zh');
  const t=(ru,zh)=>zn()?zh:ru;
+ // The two free photos are shared. No allowance or payment is calculated per tracking number.
+ const photoPrice=()=>t(
+  'На все посылки вместе — 2 бесплатных фото. Начиная с третьего, каждое фото стоит 1 юань.',
+  '所有快递单号合计免费 2 张验货照片，从第 3 张起每张 1 元人民币。'
+ );
  const stores=new WeakMap();
  const normalize=s=>[...new Set(s.toUpperCase().split(/[\s,;，；、]+/).filter(x=>x.length>=5&&x.length<=80&&!/[<>]/.test(x)))].slice(0,100);
  const formSel='#packageForm,#addForm,[data-fw-form=childAdd],[data-fw-form=register]';
@@ -27,8 +32,12 @@
   }
   box.hidden=!nums.length;
   if(!nums.length){box.replaceChildren();return}
-  box.innerHTML='<div class="qc-head"><strong>'+t('Проверка и фото','验货拍照')+' <em></em></strong><label><input class="qc-all" type="checkbox">'+t('Все','全选')+'</label></div><p>'+t('Отметьте только те посылки, которые нужно проверить и сфотографировать.','仅勾选需要仓库检查并拍照的包裹。')+'</p><div class="qc-grid"></div>';
+  box.innerHTML='<div class="qc-head"><strong>'+t('Проверка и фото','验货拍照')+' <em></em></strong><label><input class="qc-all" type="checkbox">'+t('Все','全选')+'</label></div><p>'+t('Отметьте только те посылки, которые нужно проверить и сфотографировать.','仅勾选需要仓库检查并拍照的包裹。')+'</p><p class="qc-price"><b>'+photoPrice()+'</b></p><div class="qc-grid"></div>';
+  const price=box.querySelector('.qc-price');
+  price.id='qc-price-'+(f.id||f.dataset.fwForm);
+  box.querySelector('.qc-all').setAttribute('aria-describedby',price.id);
   const list=box.lastElementChild;
+  list.setAttribute('role','group');list.setAttribute('aria-describedby',price.id);
   for(const num of nums){
    const label=document.createElement('label'),el=document.createElement('input'),span=document.createElement('span');
    el.type='checkbox';el.dataset.qcNumber='';el.value=num;el.checked=selected.has(num);span.textContent=num;
@@ -76,6 +85,22 @@
   const attrs=' type="button" data-write'+(offline?' disabled':'')+' data-qc-number-ref="'+encodeURIComponent(String(p.tracking_number))+'"';
   return '<span class="qc-ops">'+(ask?'<button'+attrs+' data-qc-ask="'+id+'">'+camera+t('Проверка и фото','申请验货拍照')+'</button>':'')+
     (canDelete?'<button'+attrs+' data-qc-del="'+id+'">'+t('Удалить номер','删除单号')+'</button>':'')+'</span>';
+ }
+ function confirmInspection(number){
+  return new Promise(resolve=>{
+   const dlg=document.createElement('dialog');
+   dlg.className='qc-confirm qc-photo-request';
+   dlg.setAttribute('aria-labelledby','qc-price-title');
+   dlg.setAttribute('aria-describedby','qc-price-number qc-price-text');
+   dlg.innerHTML='<form method="dialog"><h3 id="qc-price-title">'+t('Заказать проверку и фото?','申请验货拍照？')+'</h3>'+
+    '<strong id="qc-price-number"></strong><p id="qc-price-text"></p><footer>'+
+    '<button class="btn btn--ghost subtle" value="cancel" autofocus>'+t('Отмена','取消')+'</button>'+
+    '<button class="btn btn--primary primary" value="request">'+t('Заказать','确认申请')+'</button></footer></form>';
+   dlg.querySelector('strong').textContent=number;
+   dlg.querySelector('p').textContent=photoPrice();
+   dlg.addEventListener('close',()=>{dlg.remove();resolve(dlg.returnValue==='request')},{once:true});
+   document.body.append(dlg);dlg.showModal();
+  });
  }
  function confirmDelete(number){
   return new Promise(resolve=>{
@@ -136,7 +161,7 @@
    const buttons=()=>document.querySelectorAll('[data-qc-ask="'+id+'"],[data-qc-del="'+id+'"]');
    let sent=false;
    try{
-    if(del&&!await confirmDelete(number))return;
+    if(!await (del?confirmDelete(number):confirmInspection(number)))return;
     if(ops.account()!==account)return;
     if(ops.readOnly?.()){notice(t('Дождитесь синхронизации.','请等同步完成后再试。'),true);return}
     for(const b of buttons()){b.disabled=true;b.dataset.busy='true'}
