@@ -177,7 +177,7 @@
     if(ops.account()!==account)return;
     const code=Number(err?.status||String(err).match(/LHHTTP:(\d+)/)?.[1]);
     if([403,404,409].includes(code))try{await ops.refresh(id,true)}catch{}
-    const error=code===409?(del?t('Удаление недоступно. Проверьте статус посылки.','货物已入库或已关联业务，无法删除。'):t('Проверка недоступна после отправки.','货物已出库或状态已变化，无法申请验货。')):
+    const error=code===409?(del?t('Удаление недоступно. Проверьте статус посылки.','货物已入库或已关联业务，无法删除。'):t('Статус посылки изменился. Проверка недоступна.','货件状态已变化，当前无法申请验货。')):
      [403,404].includes(code)?t('Номер недоступен. Обновите список.','无法操作该单号，请刷新列表。'):
      sent?t('Сохранено. Обновите список.','已保存，请刷新列表。'):t('Проверьте соединение и обновите список.','请检查网络并刷新列表，确认操作结果。');
     notice(number+' · '+error,true);
@@ -1179,6 +1179,10 @@ function confirmAction({ title, description, run, success }) {
   openDialog('confirmDialog');
 }
 
+function eventLabel(event) {
+  if (event.status !== 'dispatched') return event.status === 'arrived' ? 'arrivedStatus' : event.status;
+  return event.note === 'Груз передан перевозчику' ? 'handed_over' : 'dispatchNotice';
+}
 const missedIntakeNote = 'Посылка отправлена без отдельной записи о приёмке';
 
 function logDescription(note) {
@@ -1186,6 +1190,14 @@ function logDescription(note) {
   const fixed = {
     'Номер добавлен клиентом': ['Номер добавлен клиентом', '客户添加单号'],
     'Посылка принята складом': ['Склад принял посылку', '仓库签收货件'],
+    'Экспедитор запросил отправку': ['Экспедитор запросил отправку', '货代提交发货申请'],
+    'Склад сопоставил посылку с клиентом': ['Склад указал владельца посылки', '仓库已匹配客户'],
+    'Посылка добавлена складом при подборе': ['Посылка добавлена складом при подборе', '仓库拣货时补入本票'],
+    'Посылка добавлена при подборе без отдельной записи о приёмке': ['При подборе добавили посылку без отметки о приёмке', '拣货时补入本票，无入库扫码记录'],
+    'Посылка отсканирована при упаковке': ['Посылка отсканирована при упаковке', '已扫码装箱'],
+    'Посылка вынута из коробки': ['Посылка вынута из коробки', '已从箱内移出'],
+    'Груз передан перевозчику': ['Груз передан перевозчику', '已交承运商'],
+    'Склад завершил проверку принадлежности посылки': ['Склад подтвердил владельца', '仓库已核对归属'],
     'Клиент запросил отправку': ['Клиент запросил отправку', '客户提交发货申请'],
     'Клиент отменил заявку на отправку': ['Клиент отменил заявку', '客户取消发货申请'],
     'Склад добавил посылку в заявку на отправку': ['Склад добавил посылку в заявку', '仓库将货件补入申请'],
@@ -1195,7 +1207,8 @@ function logDescription(note) {
     '称重、照片和报价已发送 / Вес, фото и стоимость отправлены': ['Вес, фото и стоимость отправлены', '称重、照片和报价已发送']
   };
   const dispatched = /^(?:Посылка отсканирована и отправлена) · 票号 (.*)$/.exec(note);
-  if (dispatched) return t('dispatchNotice') + ' · ' + t('shipmentCode') + ' ' + dispatched[1];
+  if (dispatched) return t('shipmentCode') + ' ' + dispatched[1];
+  if (note === 'Отправлено в страну назначения') return t('dispatchNotice');
   if (fixed[note]) return fixed[note][lang === 'zh' ? 1 : 0];
   return note;
 }
@@ -1393,9 +1406,9 @@ function renderPackageDetail(result) {
     + (dimensions.every(value => value != null) ? ' · ' + t('size') + ' ' + dimensions.map(e).join(' × ') + ' ' + t('dimensionsUnit') : '')
     + '</p><p>' + e(quote.note) + '</p><time>' + date(quote.created_at) + '</time></section>' : '';
   const photosHtml=packageGallery(item.id,photos);
-  const history = timeline.map(event => '<li><b>' + t(event.status === 'dispatched' ? 'dispatchNotice' : event.status === 'arrived' ? 'arrivedStatus' : event.status)
+  const history = timeline.map(event => '<li><b>' + t(eventLabel(event))
     + '</b> · <time>' + date(event.created_at) + '</time><p class="muted">' + e(logDescription(event.note)) + '</p></li>').join('');
-  $('#detailBody').innerHTML = '<h2 class="tracking">' + e(item.tracking_number) + '</h2><p>' + badge(parcelStage(item), true)
+  $('#detailBody').innerHTML = '<h2 class="tracking">' + e(item.tracking_number) + '</h2><p>' + badge(parcelStage(item, result.detail.shipment), true)
     + ' <span class="muted">' + e([item.courier, item.description].filter(Boolean).join(' · ')) + '</span></p>'
     + window.parcelCheck.badge(item,false) + window.parcelCheck.actions(item) + '<div class="facts"><div><span>' + t('arrived') + '</span><b>' + intakeTime + '</b></div>'
     + '<div><span>' + t('sentAt') + '</span><b>' + date(dispatchedAt) + '</b></div><div><span>' + t('weight')
