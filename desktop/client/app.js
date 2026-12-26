@@ -71,7 +71,7 @@
   };
   const tag=canView?'button':'span';
   return '<'+tag+(canView?' type="button" data-qc-view="'+id+'"':'')+' class="qc-badge'+(photo?' qc-done':'')+
-   '" data-qc-stage="'+stage+'" data-qc-id="'+id+'" data-qc-photo="'+photo+'" data-qc-open="'+Number(!!open)+'">'+camera+labels[stage]+'</'+tag+'>';
+   '" data-qc-stage="'+stage+'" data-qc-status="'+String(p.status||'').replace(/[^a-z_]/g,'')+'" data-qc-id="'+id+'" data-qc-photo="'+photo+'" data-qc-open="'+Number(!!open)+'">'+camera+labels[stage]+'</'+tag+'>';
  }
  document.addEventListener('input',e=>{if(e.target.name==='tracking')paint(e.target.form)});
  const jobs=new Set();
@@ -189,46 +189,123 @@
  }
  window.parcelCheck={paint,payload,badge,actions,bind,gallery};
 
-// Recheck only visible inspection requests. Preserve typed numbers, selection and scroll.
-function watch(root,fetchState,update){
- let busy=false;
+// Poll one visible batch only. Login, explicit refresh, uploads and local camera
+// events do not use this timer. Never let a slow response outlive its account.
+function watch(root,fetchState,update,refreshRows){
+ let timer=0,busy=false,away=false,lastActive=Date.now(),lastTry=0;
+ let level=0,quiet=0,errors=0,owner=null,lastKey='',next=0;
+ const missing=new Set();
+ const floor=()=>level===90?180000:level===70?60000:12000;
+ const paused=()=>away||document.hidden||navigator.onLine===false||Date.now()-lastActive>=300000;
+ function schedule(){
+  clearTimeout(timer);
+  if(busy||paused())return;
+  timer=setTimeout(check,Math.max(500,next-Date.now()));
+ }
+ function wake(){
+  const idle=Date.now()-lastActive>=300000;
+  lastActive=Date.now();
+  if(away||document.hidden)return;
+  if(idle&&!errors){quiet=0;next=lastTry+floor()}
+  if(idle||!timer)schedule();
+ }
+ function suspend(){away=true;clearTimeout(timer);timer=0}
+ function resume(){
+  away=false;lastActive=Date.now();
+  if(!errors){quiet=0;next=lastTry+floor()}
+  schedule();
+ }
+ const visible=el=>{
+  if(!el.getClientRects().length)return false;
+  const b=el.getBoundingClientRect();
+  return b.bottom>0&&b.top<innerHeight&&b.right>0&&b.left<innerWidth;
+ };
  async function check(){
-  if(busy||document.hidden||!root())return;
-  const badges=Array.from(document.querySelectorAll('[data-qc-id]')).filter(el=>el.getClientRects().length);
-  const asks=Array.from(document.querySelectorAll('#forwarder [data-qc-ask]:not(:disabled)')).filter(el=>el.getClientRects().length);
-  if(!badges.length&&!asks.length)return;
-  busy=true;
+  timer=0;
+  if(busy||paused())return;
+  const user=root();
+  const badges=user?Array.from(document.querySelectorAll('[data-qc-id]')).filter(visible):[];
+  const asks=user?Array.from(document.querySelectorAll('#forwarder [data-qc-ask]:not(:disabled)')).filter(visible):[];
+  if(!badges.length&&!asks.length){next=Date.now()+12000;schedule();return}
+  if(owner!==user){owner=user;lastKey='';errors=quiet=0;missing.clear()}
+  const ids=[...new Set([...badges.map(el=>+el.dataset.qcId),...asks.map(el=>+el.dataset.qcAsk)])].filter(id=>Number.isSafeInteger(id)&&id>0).slice(0,300);
+  if(!ids.length){next=Date.now()+12000;schedule();return}
+  const key=ids.join(',');
+  if(key!==lastKey){quiet=0;lastKey=key}
+  let changed=false;
+  busy=true;lastTry=Date.now();
   try{
-   const ids=[...new Set([...badges.map(el=>+el.dataset.qcId),...asks.map(el=>+el.dataset.qcAsk)])].slice(0,300);const data=await fetchState(ids);
-   if(!root())return;
-   const byId=new Map(data.items.map(p=>[p.id,p]));
-   // A requested parcel can arrive while the customer is still typing.
-   for(const p of data.items){
-    if(Number.isSafeInteger(+p.id)&&(p.received_at||!['submitted','in_transit'].includes(p.status))){
-     document.querySelectorAll('[data-qc-del="'+Number(p.id)+'"]').forEach(button=>button.remove());
-    }
+   const data=await fetchState(ids);
+   if(root()!==user||paused())return;
+   if(!Array.isArray(data?.items))throw Error('Invalid inspection list');
+   if([0,70,90].includes(data.level))level=data.level;
+   const byId=new Map(data.items.map(p=>[+p.id,p]));
+   const selected=new Set(ids);
+   let opened=null,parcels=false,forwarder=false;
+   const reconcile=el=>{
+    if(el.closest('#forwarder'))forwarder=true;
+    if(el.closest('#packageRows,#overviewRecent,#recent'))parcels=true;
+   };
+   for(const [id,p] of byId){
+    if(!selected.has(id))continue;
+    missing.delete(id);
+    if(p.received_at||!['submitted','in_transit'].includes(p.status))
+     document.querySelectorAll('[data-qc-del="'+id+'"]').forEach(b=>b.remove());
    }
    for(const ask of asks){
     const p=byId.get(+ask.dataset.qcAsk);
-    if(p&&ask.isConnected&&!jobs.has(+p.id))ask.outerHTML=badge(p);
+    if(p&&ask.isConnected&&!jobs.has(+p.id)&&Number(p.inspection_requested)){
+     ask.outerHTML=badge(p);changed=forwarder=true;
+    }
    }
-   let opened=null;
+   const absent=new Set();
    for(const el of badges){
-    const p=byId.get(+el.dataset.qcId);
-    if(!p||!el.isConnected)continue;
-    const changed=+el.dataset.qcPhoto!==Number(p.inspection_photo_id||0);
-    if(changed&&el.closest('#detailBody,#detailContent')&&!el.closest('.ticket-item')){opened=p;continue}
+    const id=+el.dataset.qcId,p=byId.get(id);
+    if(!el.isConnected||!selected.has(id)||jobs.has(id))continue;
+    const detail=el.closest('#detailBody,#detailContent')&&!el.closest('.ticket-item');
+    // A withdrawn request is absent. Fetch the authoritative row once, never
+    // infer a permission to reapply or delete from an omitted result alone.
+    if(!p){
+     if(missing.has(id))continue;
+     absent.add(id);
+     if(detail)opened=id;else reconcile(el);
+     continue;
+    }
+    const photoChange=+el.dataset.qcPhoto!==Number(p.inspection_photo_id||0);
+    const statusChange=el.dataset.qcStatus!==String(p.status||'');
     const html=badge(p,el.dataset.qcOpen!=='0');
     const stage=html.match(/data-qc-stage="([^"]+)"/)?.[1];
-    if(changed||el.dataset.qcStage!==stage)el.outerHTML=html;
+    if(!photoChange&&!statusChange&&el.dataset.qcStage===stage)continue;
+    changed=true;
+    if(detail){opened=id;continue}
+    if(photoChange||statusChange)reconcile(el);
+    el.outerHTML=html;
    }
-   if(opened)await update(opened.id);
-  }catch{}finally{busy=false}
+   if(opened||parcels||forwarder){
+    await Promise.all([opened&&update(opened),parcels&&refreshRows(),forwarder&&window.cargoForwarder?.refreshInspections?.()]);
+    for(const id of absent)missing.add(id);
+    changed=true;
+   }
+   errors=0;
+   quiet=changed?0:Math.min(4,quiet+1);
+  }catch{
+   errors=Math.min(6,errors+1);
+  }finally{
+   busy=false;
+   const wait=errors?Math.max(floor(),Math.min(600000,30000*2**(errors-1))):
+    Math.min(level===90?600000:level===70?300000:180000,floor()*2**quiet);
+   next=Date.now()+wait;
+   schedule();
+  }
  }
- window.setInterval(check,12000);
- document.addEventListener('visibilitychange',check);
+ document.addEventListener('visibilitychange',()=>document.hidden?suspend():resume());
+ for(const event of ['offline','pagehide','blur'])window.addEventListener(event,suspend);
+ for(const event of ['online','pageshow','focus'])window.addEventListener(event,resume);
+ for(const event of ['pointerdown','keydown','scroll','input'])document.addEventListener(event,wake,{passive:true,capture:true});
+ next=Date.now()+floor();schedule();
 }
 window.parcelCheck.watch=watch;
+
 
 
 })();
@@ -2156,4 +2233,9 @@ if(window.client?.requestInspection)window.parcelCheck.bind({
   if(!removed&&dialog.open&&dialog.querySelector('[data-qc-id="'+id+'"]'))await detail('package',id);
  }
 });
-if(window.client?.inspectionState)window.parcelCheck.watch(()=>!!state.user,ids=>window.client.inspectionState(ids),async id=>{const token=state.detail;const result=await window.client.detail(id);if(state.detail===token&&$('#detailDialog').open)renderPackageDetail(result)});
+if(window.client?.inspectionState)window.parcelCheck.watch(()=>!readOnly()&&!state.user.resetRequired&&String(state.revision),ids=>window.client.inspectionState(ids),async id=>{const token=state.detail;const result=await window.client.detail(id);if(state.detail===token&&$('#detailDialog').open)renderPackageDetail(result)},async()=>{
+  const page=state.history.packages;
+  if(state.view==='packages'&&page?.input){
+    if(!page.loading)await searchHistory('packages',page.offset||0,page.input);
+  }else await refresh({skipForwarder:true});
+});

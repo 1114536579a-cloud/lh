@@ -1142,7 +1142,17 @@ const pages={home,claims,clients:clientList,review,edit:editClient,create:editCl
     ev.preventDefault();ev.stopPropagation();
     try{submit(ev.target)}catch(error){notice(errorText(error),true)}
   });
-  window.cargoForwarder={start,sync,reset,open,localize,title,childHome,get enabled(){return enabled()},get child(){return child()}};
+  // Reuse current filters, page and selections without resetting an active form.
+  async function refreshInspections(){
+    if(!enabled()||writing||root.hidden||root.hasAttribute('data-fw-loading')||
+       sectionFor()!=='parcels'||!remoteList())return;
+    const seq=pageSeq,request=bodyFor();
+    const data=await call('work',request);
+    if(seq!==pageSeq||writing||root.hidden||sectionFor()!=='parcels')return;
+    mergeWork(data);
+    redraw();
+  }
+  window.cargoForwarder={refreshInspections,start,sync,reset,open,localize,title,childHome,get enabled(){return enabled()},get child(){return child()}};
 })();
 
 
