@@ -1,6 +1,6 @@
 {
   "name": "lh-client-desktop",
-  "version": "1.3.17",
+  "version": "1.3.18",
   "description": "LH Cargo client desktop",
   "main": "main.js",
   "private": true,

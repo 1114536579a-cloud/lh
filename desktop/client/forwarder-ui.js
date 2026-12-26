@@ -106,11 +106,11 @@
   const selectedParcels=()=>[...selected].map(id=>selectedRows.get(id)).filter(Boolean);
   const pendingCount=()=>work?.summary?.pending??pending().length;
   const markedRequests=()=>[...chosenRequests].map(id=>requestRows.get(id)).filter(Boolean);
-  const sectionFor=()=>child()?'parcels':['claims','parcels','tickets','requests','finance','bill'].includes(view)?view:'overview';
-  const remoteList=()=>!work?.offline&&['claims','parcels','tickets','requests'].includes(sectionFor());
+  const sectionFor=()=>child()?(view==='archive'?'archive':'parcels'):['claims','parcels','tickets','requests','finance','bill'].includes(view)?view:'overview';
+  const remoteList=()=>!work?.offline&&['archive','claims','parcels','tickets','requests'].includes(sectionFor());
   const bodyFor=(summary=false)=>{
     const section=sectionFor(),args={section,offset,summary:summary&&!child()};
-    if(section==='claims')args.q=filter.trim();
+    if(section==='claims'||section==='archive')args.q=filter.trim();
     if(section==='parcels'){
       args.q=filter.trim();
       args.status=child()?clientFilter:stateFilter;
@@ -335,7 +335,7 @@
       }
       if(ctx && info.kind!==ctx.kind){view='home';work=null;clearSelection();chosenRequests.clear();requestRows.clear();draftFields.clear();}
       ctx=info;
-      if(child())view='simple';
+      if(child()&&view!=='archive')view='simple';
       if(!work&&child()){localize();host.show()}
       const ok=await fetchWork(true);
       if(id!==revision)return;
@@ -356,7 +356,7 @@
   }
   function open(name,id='',state=''){
     if(writing||!enabled())return;
-    if(child()&&name!=='simple')return;
+    if(child()&&!['simple','archive'].includes(name))return;
     invalidateRead();
     filter='';clientFilter='';month='';stateFilter='';offset=0;
     if(name!=='access')contactLink='';
@@ -757,10 +757,18 @@ function claims(){
   }
 
 
+function childArchive(){
+    const body=shipments().map(s=>'<details class="fw-fold"><summary>'+e(s.ticket_number||'#'+s.id)+' · '+fmtDate(s.dispatched_at)+' · '+
+      e(t('Состав отправки','发货明细'))+' ('+s.items.length+')</summary>'+s.items.map(p=>
+      line(p.tracking_number,fmtDate(p.scanned_at),Number(p.photo_count)>0?button('qcDetail',t('Фото посылки','货件照片'),p.id):'')).join('')+'</details>').join('');
+    return '<div id="fwNotice" role="status"></div>'+block(t('История отправок','发货记录'),
+      search(t('Номер партии или трек-номер','搜索货号或单号'))+pageControls()+(body||empty(work?.paging?t('Нет отправок.','暂无发货记录。'):t('Загрузка…','正在加载…')))+pageControls(),
+      button('simple',t('Мои посылки','我的包裹')));
+  }
 function simple(){
     const list=work?.offline?packages().filter(p=>match(p.tracking_number)&&(!clientFilter||clientFilter===p.status)):packages();
     const selectBox=statusOptions(clientFilter,'data-fw-client');
-    const priv=button('security',t('Безопасность','账户安全'))+button('exit',t('Выйти','退出登录'));
+    const priv=(work?.offline?'':button('archive',t('История отправок','发货记录')))+button('security',t('Безопасность','账户安全'))+button('exit',t('Выйти','退出登录'));
     const banner='<div class="fw-intro fw-simple"><div class="fw-head"><div><strong>'+e(host.user.customerCode)+'</strong>'+
       (ctx.contact?'<p>'+e(ctx.contact)+'</p>':'')+'</div><div class="fw-actions">'+priv+'</div></div>'+
       (work?.offline?txt('Без сети. Показаны сохранённые посылки.','当前离线，只显示本机已同步的包裹。'):
@@ -786,7 +794,7 @@ const pages={home,claims,clients:clientList,review,edit:editClient,create:editCl
   function render(){
     if(!enabled())return;
     root.dataset.guideView=child()?'child':view;
-    if(child()){root.innerHTML=simple();restoreChecks();return}
+    if(child()){root.innerHTML=view==='archive'?childArchive():simple();restoreChecks();return}
     if(view==='settings'&&!draftFields.has('settings:'))brandLogo=ctx.logo||'';
     const needsWork=['claims','parcels','requests','tickets','finance','bill'].includes(view);
     const body=!work&&needsWork?empty(t('Обновите данные, чтобы открыть список.','请刷新以获取完整清单。'))+button('reload',t('Обновить','刷新')):pages[view]();
@@ -919,13 +927,14 @@ const pages={home,claims,clients:clientList,review,edit:editClient,create:editCl
     if(key==='security')return host.security();
     if(key==='reload')return sync(host.user,true);
     if(!enabled())return;
+    if(child()&&['archive','simple'].includes(key))return open(key);
     if(key==='jump'){
       if(root.dataset.fwLoading||!remoteList())return;
       offset=Math.max(+id||0,0);
       return fetchWork(false,true);
     }
     if(child()){
-      const p=packages().find(x=>+x.id===+id);
+      const p=(view==='archive'?shipments().flatMap(s=>s.items):packages()).find(x=>+x.id===+id);
       if(key==='qcDetail'&&(p?.inspection_requested||Number(p?.photo_count)>0)&&!work.offline)return host.detail(+id);
       if(key==='deleteNumber'&&p&&!p.received_at&&!work.offline)return confirmAction(t('Удалить номер ','确定删除单号 ')+p.tracking_number+'?',
         ()=>post('childDelete',{id:+id},'simple',t('Номер удалён.','单号已删除。')));

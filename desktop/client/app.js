@@ -388,6 +388,7 @@ const copy = {
   selectLimit: ['В одну заявку можно включить до 100 посылок.', '每张申请最多可选择 100 个货件。'],
   selectionChanged: ['Часть посылок недоступна. Проверьте выбор и повторите.', '部分货件状态已变更，请重新核对选择。'],
   nothing: ['Пока нет записей.', '暂无记录。'],
+  noCurrent: ['Нет текущих посылок. Отправленные номера — в разделе «Отправки».', '暂无待处理包裹。已发货单号请到「发货记录」查看明细。'],
   noMatch: ['Нет записей по выбранным условиям.', '没有符合筛选条件的记录。'],
   noActive: ['Нет активных заявок на отправку.', '暂无处理中的发货申请。'],
   all: ['Все статусы', '全部状态'],
@@ -763,7 +764,7 @@ function renderPackages() {
       + '</td><td data-caption="' + e(t('arrived')) + '"><time>' + date(item.received_at || item.arrived_at) + '</time></td><td data-caption="' + e(t('sentAt')) + '"><time>' + date(item.dispatched_at)
       + '</time></td><td class="actions"><button type="button" class="text-button" data-package="' + id + '">'
       + t('details') + '</button>' + '</td></tr>';
-  }).join('') || '<tr><td colspan="7">' + empty(items().length ? 'noMatch' : 'nothing') + '</td></tr>';
+  }).join('') || '<tr><td colspan="7">' + empty(items().length ? 'noMatch' : 'noCurrent') + '</td></tr>';
   text('#packageLimit', !state.history.packages?.rows && items().length >= 300 ? t('dataLimit') : '');
   renderPageControls('packages');
   renderSelection();
