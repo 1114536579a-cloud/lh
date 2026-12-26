@@ -291,6 +291,10 @@ const csvPackageStatus = {
   completed: ['Завершено', '已完成'],
   exception: ['Требует внимания', '异常待处理'],
 };
+const csvDispatchPhase = new Map([
+  ['scanning', ['Сверка на складе','待仓库确认']], ['consolidating',['Консолидация','正在合箱']],
+  ['completed',['Отправлено','发货完成']], ['in_transit',['В пути','运输中']]
+]);
 const csvSources = {
   customer: ['Клиент', '客户申请'],
   warehouse: ['Склад', '仓库补录'],
@@ -322,7 +326,9 @@ async function exportShipment(input) {
     if (isStatement) {
       result.push(item.description, item.weight_kg, source, arrival, item.scanned_at, item.amount, item.currency);
     } else {
-      result.push(item.box_code, item.description, csvPackageStatus[item.status]?.[pair] || '',
+      const phase = item.status === 'dispatched' && item.scanned_at && shipment.status !== 'cancelled'
+        ? csvDispatchPhase.get(item.dispatch_phase || shipment.dispatch_phase) : null;
+      result.push(item.box_code, item.description, (phase || csvPackageStatus[item.status])?.[pair] || '',
         item.weight_kg, source, arrival, item.scanned_at);
     }
     return result;

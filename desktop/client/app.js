@@ -312,7 +312,7 @@ const copy = {
   status: ['Статус', '状态'],
   weight: ['Вес', '重量'],
   arrived: ['Приёмка', '入库'],
-  sentAt: ['Отправка', '出库'],
+  sentAt: ['Скан на отправку', '出库扫码'],
   actions: ['Действия', '操作'],
   telegramHelp: ['Получайте сообщения о поступлении и отправке посылок.', '接收到仓和发货提醒。'],
   telegramLinked: ['Подключён', '已绑定'],
@@ -396,6 +396,13 @@ const copy = {
   pending: ['Ещё не на складе', '尚未到仓'],
   warehouse: ['На складе', '仓库库存'],
   dispatched: ['Отправлено', '已发货'],
+  outboundCheck: ['Сверка на складе', '待仓库确认'],
+  consolidating: ['Консолидация', '正在合箱'],
+  shipmentComplete: ['Отправлено', '发货完成'],
+  stageHint: ['Идёт сверка трек-номеров перед упаковкой.', '仓库正在核对单号，确认后开始合箱。'],
+  packingHint: ['Склад объединяет посылки. Расчёт появится здесь.', '仓库正在合箱，正式报价单会显示在这里。'],
+  completeHint: ['Через 24 часа после отправки статус автоматически изменится на «В пути».', '发货完成 24 小时后将自动显示运输中。'],
+  transitHint: ['Статус изменился автоматически через 24 часа после отправки.', '此状态在发货完成 24 小时后自动更新。'],
   exceptions: ['Требует внимания', '需要处理'],
   ready: ['Можно отправить', '可申请发货'],
   requested: ['Заявка подана', '待仓库处理'],
@@ -520,7 +527,7 @@ const copy = {
   reconnect: ['Сеанс завершён. Войдите снова.', '登录已过期，请重新登录。'],
   autoLogin: ['Проверка сохранённого входа…', '正在检查已登录账户…'],
   dataLimit: ['В списке до 300 последних посылок.', '列表显示最近最多 300 个货件。'],
-  dispatchNotice: ['Посылок отправлено', '货件已出库'],
+  dispatchNotice: ['Скан на отправку', '已扫出库'],
   genericError: ['Не удалось выполнить операцию. Повторите попытку.', '操作未完成，请重试。'],
   networkError: ['Нет связи с сервером. Проверьте подключение.', '无法连接服务器，请检查网络。'],
   attempt15: ['Слишком много попыток. Повторите через 15 минут.', '尝试次数过多，请 15 分钟后重试。'],
@@ -611,15 +618,35 @@ const findPackage = id => items().find(item => Number(item.id) === id) ||
   state.history.packages?.rows?.find(item => Number(item.id) === id) || state.selectedPackages.get(id);
 const findShipment = id => state.history.shipments?.rows?.find(item => Number(item.id) === id) ||
   shipments().find(item => Number(item.id) === id);
-const stageOf = shipment => shipment.stage || shipment.status;
+// A parcel scan is recorded before its shipment is closed. The server owns the
+// outbound phase and the 24h transition. Inbound in_transit is a separate state.
+const outboundKeys = new Map([['scanning','outboundCheck'], ['consolidating','consolidating'],
+  ['completed','shipmentComplete'], ['in_transit','in_transit']]);
+function dispatchKey(row) {
+  if (!row || row.status === 'cancelled' || row.status === 'exception') return '';
+  return outboundKeys.get(row.dispatch_phase) || '';
+}
+window.cargoDispatchLabel = row => dispatchKey(row) ? t(dispatchKey(row)) : '';
+const stageOf = shipment => dispatchKey(shipment) || shipment.stage || shipment.status;
+function parcelStage(item, shipment) {
+  return dispatchKey(item) || (item.status==='dispatched' && (item.scanned_at || item.dispatched_at) && dispatchKey(shipment)) || item.status;
+}
+function shipmentHint(shipment) {
+  const key = ({outboundCheck:'stageHint',consolidating:'packingHint',shipmentComplete:'completeHint',in_transit:'transitHint'})[dispatchKey(shipment)];
+  return key ? '<p class="muted">' + t(key) + '</p>' : '';
+}
+function hasBoxWorkflow(s) {
+  return !dispatchKey(s) && s.operations_enabled !== false && s.operations_enabled !== 0 &&
+    ['picking', 'packing', 'ready', 'reviewed', 'handed_over'].includes(s.stage);
+}
 const stageLabel = stage => stage === 'ready' ? 'readyHandover' : stage;
 const mark = shipment => shipment?.customer_code || state.user?.customerCode || '—';
 const supportsShipment = item => !!item && bucket.ready.includes(item.status);
 const formatWeight = weight => weight == null ? '—' : e(weight) + ' ' + t('weightUnit');
 
 function badge(key, packageStatus = false) {
-  const positive = ['received', 'dispatched', 'completed', 'handed_over', 'reviewed', 'readyHandover'];
-  const warning = ['inspection', 'waiting_consolidation', 'requested', 'processing', 'picking', 'packing'];
+  const positive = ['received', 'dispatched', 'completed', 'shipmentComplete', 'handed_over', 'reviewed', 'readyHandover'];
+  const warning = ['inspection', 'waiting_consolidation', 'requested', 'processing', 'picking', 'packing', 'outboundCheck', 'consolidating'];
   const tone = positive.includes(key) ? 'positive' : warning.includes(key) ? 'warning' : key === 'exception' ? 'critical' : 'neutral';
   const label = packageStatus && key === 'arrived' ? 'arrivedStatus' : key;
   return '<span class="badge" data-tone="' + tone + '">' + t(label) + '</span>';
@@ -647,7 +674,7 @@ function translateStatic() {
   const caseFilter = caseStatus.value || 'open';
   caseStatus.replaceChildren(...[['open', 'caseOpen'], ['resolved', 'caseResolved'], ['all', 'caseAll']].map(
     ([value, key]) => new Option(t(key), value, false, value === caseFilter)));
-  const packageFilters = [['', 'all'], ['ready', 'ready'], ['pending', 'pending'], ['warehouse', 'warehouse'], ['dispatched', 'dispatched'], ['exceptions', 'exceptions']];
+  const packageFilters = [['', 'all'], ['ready', 'ready'], ['pending', 'pending'], ['warehouse', 'warehouse'], ['dispatched', 'dispatchNotice'], ['exceptions', 'exceptions']];
   const shipmentFilters = [['', 'all'], ...['requested', 'processing', 'dispatched', 'cancelled'].map(key => [key, key])];
   $('#packageFilter').innerHTML = packageFilters.map(([key, label]) => '<option value="' + key + '">' + t(label) + '</option>').join('');
   $('#shipmentFilter').innerHTML = shipmentFilters.map(([key, label]) => '<option value="' + key + '">' + t(label) + '</option>').join('');
@@ -716,10 +743,10 @@ function renderOverview() {
   const counts = state.data?.dashboard.counts ?? {};
   $('#stats').innerHTML = ['total', 'pending', 'warehouse', 'dispatched', 'exceptions'].map(key =>
     '<button type="button" data-bucket="' + (key === 'total' ? '' : key) + '"><svg aria-hidden="true"><use href="#stat-' + key + '"></use></svg><strong>' + (Number(counts[key]) || 0)
-    + '</strong><span>' + t(key) + '</span></button>').join('');
+    + '</strong><span>' + t(key === 'dispatched' ? 'dispatchNotice' : key) + '</span></button>').join('');
   const recent = items().slice(0, 5);
   $('#recent').innerHTML = recent.map(item => '<div class="activity-row"><div><button type="button" class="text-button tracking" data-package="'
-    + Number(item.id) + '">' + e(item.tracking_number) + '</button><br>' + badge(item.status, true)
+    + Number(item.id) + '">' + e(item.tracking_number) + '</button><br>' + badge(parcelStage(item), true)
     + window.parcelCheck.badge(item) + window.parcelCheck.actions(item) + '</div><time>' + date(item.latest_event_at || item.updated_at, true) + '</time></div>').join('') || empty();
   $('#recentShipments').innerHTML = shipments().filter(s => ['requested', 'processing'].includes(s.status)).slice(0, 4).map(s =>
     '<div class="activity-row"><div><button type="button" class="text-button" data-shipment="' + Number(s.id) + '">'
@@ -760,7 +787,7 @@ function renderPackages() {
     return '<tr' + (checked ? ' class="is-selected"' : '') + '><td>' + check + '</td><td>'
       + '<button type="button" class="text-button tracking" data-package="' + id + '">' + e(item.tracking_number) + '</button>'
       + window.parcelCheck.badge(item) + window.parcelCheck.actions(item) + (Number(item.photo_count)>0?'<small>' +t('photos')+' · '+Number(item.photo_count)+'</small>':'') + '<small>' + e([item.courier, item.description, item.order_reference].filter(Boolean).join(' · ')) + '</small>'
-      + '</td><td>' + badge(item.status, true) + '</td><td data-caption="' + e(t('weight')) + '">' + formatWeight(item.weight_kg)
+      + '</td><td>' + badge(parcelStage(item), true) + '</td><td data-caption="' + e(t('weight')) + '">' + formatWeight(item.weight_kg)
       + '</td><td data-caption="' + e(t('arrived')) + '"><time>' + date(item.received_at || item.arrived_at) + '</time></td><td data-caption="' + e(t('sentAt')) + '"><time>' + date(item.dispatched_at)
       + '</time></td><td class="actions"><button type="button" class="text-button" data-package="' + id + '">'
       + t('details') + '</button>' + '</td></tr>';
@@ -797,8 +824,8 @@ function renderShipments() {
       + (s.dispatched_at ? '<small>' + t('dateComplete') + ' · ' + date(s.dispatched_at, true) + '</small>' : '')
       + (s.quote_sheet_at ? '<button type="button" class="text-button" data-sheet="' + Number(s.id) + '">' + t('quoteLink') + ' · ' + date(s.quote_sheet_at, true) + '</button>' : '') + '</div>'
       + '<div>' + badge(stageLabel(stageOf(s))) + '<div class="progress"><progress value="' + scanned + '" max="' + Math.max(total, 1)
-      + '" aria-label="' + t(s.stage ? 'boxScanned' : 'scanned') + '"></progress><b>' + scanned + '/' + total + '</b></div>'
-      + (active ? '<small>' + t(s.stage ? 'boxNotScanned' : 'unscanned') + ' · ' + Math.max(0, total - scanned) + '</small>' : '') + '</div>'
+      + '" aria-label="' + t(hasBoxWorkflow(s) ? 'boxScanned' : 'scanned') + '"></progress><b>' + scanned + '/' + total + '</b></div>'
+      + (active ? '<small>' + t(hasBoxWorkflow(s) ? 'boxNotScanned' : 'unscanned') + ' · ' + Math.max(0, total - scanned) + '</small>' : '') + '</div>'
       + '<div><button class="text-button" type="button" data-shipment="' + Number(s.id) + '">' + t('details') + '</button>' + invoiceButton(s) + cancel + '</div></article>';
   }).join('') || empty(shipments().length ? 'noMatch' : 'nothing');
   renderPageControls('shipments');
@@ -1061,9 +1088,10 @@ async function refresh({ announce = false, skipForwarder=false } = {}) {
         state.selectedPackages.delete(id);
       }
     }
-    const sent = (data.changes || []).filter(change => change.to === 'dispatched');
-    if (sent.length) {
-      const message = t('dispatchNotice') + ' · ' + sent.map(change => change.tracking).join(', ');
+    const scans = (data.changes || []).filter(change => change.to === 'dispatched');
+    if (scans.length) {
+      const sample = scans.slice(0, 3).map(change => change.tracking).join(', ');
+      const message = t('dispatchNotice') + ' · ' + scans.length + ' · ' + sample + (scans.length > 3 ? '…' : '');
       feedback('#globalMsg', message, 'success');
       window.client.notify({ title: t('dispatchNotice'), message }).catch(() => {});
     } else if (announce && !data.offline) {
@@ -1167,7 +1195,7 @@ function logDescription(note) {
     '称重、照片和报价已发送 / Вес, фото и стоимость отправлены': ['Вес, фото и стоимость отправлены', '称重、照片和报价已发送']
   };
   const dispatched = /^(?:Посылка отсканирована и отправлена) · 票号 (.*)$/.exec(note);
-  if (dispatched) return t('dispatched') + ' · ' + t('shipmentCode') + ' ' + dispatched[1];
+  if (dispatched) return t('dispatchNotice') + ' · ' + t('shipmentCode') + ' ' + dispatched[1];
   if (fixed[note]) return fixed[note][lang === 'zh' ? 1 : 0];
   return note;
 }
@@ -1365,9 +1393,9 @@ function renderPackageDetail(result) {
     + (dimensions.every(value => value != null) ? ' · ' + t('size') + ' ' + dimensions.map(e).join(' × ') + ' ' + t('dimensionsUnit') : '')
     + '</p><p>' + e(quote.note) + '</p><time>' + date(quote.created_at) + '</time></section>' : '';
   const photosHtml=packageGallery(item.id,photos);
-  const history = timeline.map(event => '<li><b>' + t(event.status === 'arrived' ? 'arrivedStatus' : event.status)
+  const history = timeline.map(event => '<li><b>' + t(event.status === 'dispatched' ? 'dispatchNotice' : event.status === 'arrived' ? 'arrivedStatus' : event.status)
     + '</b> · <time>' + date(event.created_at) + '</time><p class="muted">' + e(logDescription(event.note)) + '</p></li>').join('');
-  $('#detailBody').innerHTML = '<h2 class="tracking">' + e(item.tracking_number) + '</h2><p>' + badge(item.status, true)
+  $('#detailBody').innerHTML = '<h2 class="tracking">' + e(item.tracking_number) + '</h2><p>' + badge(parcelStage(item), true)
     + ' <span class="muted">' + e([item.courier, item.description].filter(Boolean).join(' · ')) + '</span></p>'
     + window.parcelCheck.badge(item,false) + window.parcelCheck.actions(item) + '<div class="facts"><div><span>' + t('arrived') + '</span><b>' + intakeTime + '</b></div>'
     + '<div><span>' + t('sentAt') + '</span><b>' + date(dispatchedAt) + '</b></div><div><span>' + t('weight')
@@ -1464,7 +1492,7 @@ function renderShipmentDetail(result, onlyUnscanned) {
   const shipment = result.shipment, entries = result.items || [];
   const stage = stageOf(shipment);
   const boxes = result.boxes || [];
-  const hasOperationStage = ['picking', 'packing', 'ready', 'reviewed', 'handed_over'].includes(stage);
+  const hasOperationStage = hasBoxWorkflow(shipment);
   const scanned = entries.filter(item => !!item.scanned_at).length;
   const active = ['requested', 'processing'].includes(shipment.status);
   const shown = onlyUnscanned ? entries.filter(item => hasOperationStage ? !item.box_id : !item.scanned_at) : entries;
@@ -1476,13 +1504,13 @@ function renderShipmentDetail(result, onlyUnscanned) {
     const intake = reason === 'missed_intake' && !item.received_at ? t('noIntakeScan') : date(item.received_at);
     return '<div class="ticket-item' + (active && !item.scanned_at && !hasOperationStage ? ' is-unscanned' : '') + '"><div><button type="button" class="text-button tracking" data-package="'
       + Number(item.id) + '">' + e(item.tracking_number) + '</button>' + window.parcelCheck.badge(item) + '<small data-source="' + e(reason || item.source || '') + '">' + t(sourceKey)
-      + '</small></div><div>' + badge(item.status, true) + '<small>' + (item.box_code
+      + '</small></div><div>' + badge(parcelStage(item, shipment), true) + '<small>' + (item.box_code
         ? t('boxCode') + ' · ' + e(item.box_code) : item.picked_at ? t('picked') + ' · ' + date(item.picked_at, true) : t(label)) + '</small></div>'
       + '<div><small>' + t('arrived') + ' · ' + intake + '</small><small>'
       + t(hasOperationStage ? 'boxScanAt' : 'sentAt') + ' · ' + date(item.scanned_at || item.dispatched_at) + '</small></div></div>';
   }).join('');
   $('#detailBody').innerHTML = '<h2>' + t('mark') + ' ' + e(mark(shipment)) + '</h2><p><b>' + t('shipmentCode') + ' · '
-    + e(shipment.ticket_number || t('waitingCargo')) + '</b> ' + badge(stageLabel(stage)) + '</p>'
+    + e(shipment.ticket_number || t('waitingCargo')) + '</b> ' + badge(stageLabel(stage)) + '</p>' + shipmentHint(shipment)
     + '<p class="muted">' + t('dateRequested') + ' · ' + date(shipment.created_at)
     + (shipment.dispatched_at ? ' · ' + t('dateComplete') + ' ' + date(shipment.dispatched_at) : '') + '</p>'
     + (shipment.customer_note ? '<p class="muted">' + e(shipment.customer_note) + '</p>' : '')

@@ -400,7 +400,7 @@
     quote:['Оценка посылки','包裹报价'], sheet:['Расчёт по партии','整票报价图'],
     bill:['Счёт обновлён','账单更新'], inspection:['Проверка','验货'], packed:['Упаковано','已打包'],
     requested:['Заявка принята','已申请'], processing:['В работе','处理中'], cancelled:['Отменено','已取消'],
-    missed_intake:['Без приёмки','漏入库补发'], pool:['Из пула склада','单号池补入'],
+    missed_intake:['Без сканирования приёмки','无入库扫码记录'], pool:['Из пула склада','单号池补入'],
     warehouse:['Добавлено складом','仓库补录'], customer:['Заявлено клиентом','客户申报'],
     arrived:['Прибыло','已到仓'], submitted:['Зарегистрировано','已登记'], completed:['Завершено','已完成'],
     in_transit:['В пути','运输中'], waiting_consolidation:['Ожидает объединения','等待合箱']
@@ -474,15 +474,15 @@
       const link = row.ticket ? action('ticket',row.label,row.ticket,'text-button') : row.parcel
         ? '<button type="button" class="text-button" data-package="' + Number(row.parcel) + '">' + html(row.label) + '</button>'
         : html(row.label);
-      return '<article class="message-line"><span class="badge">' + label(row.kind) + '</span><div>' + link
+      return '<article class="message-line"><span class="badge">' + (row.kind==='dispatched' ? tr('Скан на отправку','已扫出库') : label(row.kind)) + '</span><div>' + link
         + (row.ticket && tr(row.message_ru,row.message_zh) ? '<p>' + html(tr(row.message_ru,row.message_zh)) + '</p>' : '')
         + '</div><time>' + time(row.at) + '</time></article>';
     }
     return '<article class="surface bill-row"><header><div>' + action('ticket', row.ticket_number || row.customer_code, row.id, 'text-button')
       + '<time>' + time(row.created_at) + '</time></div>' + action('ticket',tr('Подробнее','货号详情'),row.id) + '</header>'
-      + '<p class="muted">' + label(row.status) + ' · ' + tr('Заявлено ','申请 ') + count(row.requested)
+      + '<p class="muted">' + (window.cargoDispatchLabel?.(row) || label(row.status)) + ' · ' + tr('Заявлено ','申请 ') + count(row.requested)
       + ' · ' + tr('Добавлено складом ','仓库补入 ') + count(row.total - row.requested)
-      + ' · ' + tr('Отправлено ','已出库 ') + count(row.sent) + ' / ' + count(row.total)
+      + ' · ' + tr('Отсканировано ','已扫出库 ') + count(row.sent) + ' / ' + count(row.total)
       + '</p><div class="bill-body">' + invoice(row, row.equivalents, row.status === 'cancelled') + '</div></article>';
   }
   function renderList(data) {
@@ -502,7 +502,7 @@
     const supplements = items.filter(i => i.source === 'warehouse').length;
     const sent = items.filter(i => i.scanned_at || i.dispatched_at).length;
     const summary = [[tr('Заявлено','客户申报'), items.length - supplements], [tr('Добавлено складом','仓库补入'), supplements],
-      [tr('Отправлено','已出库'),sent], [tr('Не отправлено','未出库'),items.length - sent]];
+      [tr('Отсканировано','已扫出库'),sent], [tr('Не отсканировано','未扫描'),items.length - sent]];
     const tools = action('csv', tr('Скачать CSV','下载清单'), active);
     const rows = items.map(i => {
       const q = quotes.get(i.tracking_number) || {};
@@ -510,15 +510,15 @@
       const scanned = i.scanned_at || i.dispatched_at;
       return '<article class="manifest-line"><div><button class="text-button" data-package="' + Number(i.id) + '">'
         + html(i.tracking_number) + '</button>'+window.parcelCheck.badge(i)+'<br><small>' + source + '</small></div><div><small>' + tr('Приёмка ','入库 ')
-        + time(i.received_at) + '</small><br><small>' + (scanned ? tr('Отправка ','出库 ') + time(scanned)
-          : s.status === 'cancelled' ? label('cancelled') : tr('Не отправлено','未出库')) + '</small></div><div>'
+        + time(i.received_at) + '</small><br><small>' + (scanned ? tr('Скан на отправку ','出库扫码 ') + time(scanned)
+          : s.status === 'cancelled' ? label('cancelled') : tr('Не отсканировано','未扫描')) + '</small></div><div>'
         + html(q.weight_kg ?? i.weight_kg ?? '—') + tr(' кг',' 公斤') + '<br><b>'
         + (q.amount == null ? tr('Нет оценки','暂未报价') : html(q.amount) + ' ' + html(q.currency)) + '</b></div></article>';
     }).join('');
     const bill = balance ? (balance.quotePayment && !balance.bill ? '' : invoice(balance.bill, balance.equivalents, s.status === 'cancelled'))
       : '<div class="bill-meta">' + tr('Счёт недоступен.', '暂时无法读取账单。') + action('retry', tr('Повторить','重试')) + '</div>';
     return back() + '<article class="surface bill-row"><header><div><h2>' + html(s.ticket_number || s.customer_code)
-      + '</h2><time>' + time(s.created_at) + '</time></div><span class="badge">' + label(s.status) + '</span></header>'
+      + '</h2><time>' + time(s.created_at) + '</time></div><span class="badge">' + (window.cargoDispatchLabel?.(s) || label(s.status)) + '</span></header>'
       + '<div class="bill-body">' + bill + '</div>' 
       + window.ticketKit.files(detail) + '</article>'
       + '<section class="surface manifest"><div class="manifest-title"><h2>' + tr('Состав отправки','货件清单') + '</h2>' + tools
