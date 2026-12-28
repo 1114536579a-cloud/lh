@@ -828,7 +828,27 @@ const pages={home,claims,clients:clientList,review,edit:editClient,create:editCl
     try{
       result=await call(path,body);
       if(seq!==revision)return;
-      if(path==='childAdd'){draft='';qcDraft.clear()}if(path==='submit')qcDraft.clear();
+      if(path==='childAdd'||path==='submit'){
+        // Only drop acknowledged rows. A partial desktop upload can resolve with unconfirmed numbers.
+        const isChild=path==='childAdd', formName=isChild?'childAdd':'register';
+        const f=root.querySelector('form[data-fw-form="'+formName+'"]');
+        const key=f?draftKey(f):formName+':'+(isChild?'':arg);
+        const added=new Set((result.added||[]).map(p=>p.trackingNumber));
+        const duplicates=new Set(result.duplicates||[]),pending=new Set(result.unconfirmed||[]);
+        const left=body.trackingNumbers.filter(n=>pending.has(n)||(!added.has(n)&&!duplicates.has(n)));
+        if(left.length){
+          const tracking=left.join('\n'),keep=new Set((body.inspectionNumbers||[]).filter(n=>left.includes(n)));
+          if(isChild)draft=tracking;
+          draftFields.set(key,{...draftFields.get(key),...(!isChild?{customerId:body.customerId}:{}),tracking});
+          qcDraft.set(key,keep);
+          if(f){f.elements.tracking.value=tracking;window.parcelCheck?.paint(f,keep)}
+          notice(t('Добавлено: ','新增 ')+added.size+' · '+t('Дубликатов: ','重复 ')+duplicates.size+' · '+
+            t('Не подтверждено: ','未确认 ')+left.length+t('. Номера и отметки для фото оставлены в форме. Повторите отправку. Дубликаты будут пропущены.',' 条。已保留单号和拍照选项，请重试，重复单号会自动跳过。'),true);
+          window.scrollTo(0,0);return;
+        }
+        if(isChild)draft='';
+        draftFields.delete(key);qcDraft.delete(key);
+      }
       if(path==='dispatch'&&body.requestIds){chosenRequests.clear();requestRows.clear();draftFields.delete('dispatch:')}
       if(path==='assign'&&body.outbound)draftFields.delete('extras:');
       if(path==='assign'||path==='dispatch'&&body.packageIds)clearSelection();

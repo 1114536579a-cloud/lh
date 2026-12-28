@@ -18,6 +18,47 @@
     bank:tr('Карта российского банка','俄罗斯银行卡'), wechat:tr('WeChat Pay','微信支付'),
     alipay:tr('Alipay','支付宝'), usdt:'USDT'
   })[k] || '';
+  // Use server phases and bill amounts only. Uploading an image never creates a payment obligation.
+  const stages=['scanning','consolidating','completed','in_transit'];
+  function hasSheet(s){return !!(s?.quote_sheet_id||s?.quote_sheet_at)}
+  function balance(s){
+    if(child()||!s||s.status==='cancelled'||s.bill_status==='cancelled'||!s.currency||s.amount_cents==null)return null;
+    const amount=Number(s.amount_cents),paid=Number(s.paid_cents??0);
+    if(!Number.isSafeInteger(amount)||!Number.isSafeInteger(paid)||amount<0||paid<0)return null;
+    return Math.max(0,amount-paid);
+  }
+  const due=s=>balance(s)>0;
+  const sheetNotice=()=>tr('Расчёт отправлен · Ждём подтверждения оплаты','报价单已发送 · 收款待确认');
+  function balanceText(s){
+    const cents=balance(s);
+    if(cents===null)return hasSheet(s)?sheetNotice():tr('Счёт ещё не выставлен','暂未出账');
+    if(!cents)return tr('Оплачено','已付清');
+    return tr('К оплате ','剩余待付 ')+(cents/100).toLocaleString(tr('ru-RU','zh-CN'),{minimumFractionDigits:2,maximumFractionDigits:2})+' '+s.currency;
+  }
+  function steps(s){
+    const at=stages.indexOf(s?.dispatch_phase);
+    if(child()||at<0||s.status==='cancelled'||s.status==='exception')return '';
+    const labels=[tr('Сверка','仓库核对'),tr('Сборка','正在合箱'),tr('Отправлено','发货完成'),tr('В пути','运输中')];
+    return '<div class="lh-phases" aria-label="'+tr('Этап отправки','发货进度')+'">'+labels.map((text,i)=>
+      '<span'+(i===at?' aria-current="step"':i<at?' class="passed"':'')+'>'+text+'</span>').join('')+'</div>';
+  }
+  function summary(s,showBalance=true){
+    if(child()||!s||s.status==='cancelled')return '';
+    const photos=[['weight',tr('Фото весов','称重照片')],['cargo',tr('Фото груза','货物照片')]]
+      .map(([key,label])=>valid(s[key+'_photo_count'])?'<span>'+label+' · '+Number(s[key+'_photo_count'])+'</span>':'').join('');
+    const at=date(s.dispatched_at||s.updated_at);
+    const stamp=at?'<time>'+tr(s.dispatched_at?'Отправлено ':'Обновлено ',s.dispatched_at?'发货 ':'更新 ')+at+'</time>':'';
+    const sheet=hasSheet(s)&&(!showBalance||balance(s)!=null)?'<span>'+tr('Расчёт отправлен','报价单已发送')+'</span>':'';
+    const pay=showBalance?'<strong class="'+(due(s)?'lh-due':'')+'">'+h(balanceText(s))+'</strong>':'';
+    return '<div class="lh-ticket">'+steps(s)+'<div class="lh-meta">'+photos+sheet+pay+stamp+'</div></div>';
+  }
+  function todo(rows,attr){
+    if(child())return '';
+    const r=(rows||[]).find(s=>valid(s.id)&&due(s));
+    if(!r)return '';
+    return '<button type="button" class="lh-action" '+attr+'="'+Number(r.id)+'"><b>'+h(r.ticket_number||r.customer_code)+'</b><span>'+h(balanceText(r))+'</span><b>'+tr('К счёту','查看账单')+' ›</b></button>';
+  }
+  window.cargoTicket={summary,steps,todo,due,hasSheet,sheetNotice};
   const categories = ['weight','cargo'];
   const btn = (role, name, attrs='') => '<button type="button" class="tc-btn" data-tc="' + role + '" ' + attrs + '>' + h(name) + '</button>';
   const warn = text => text ? '<div class="tc-warn">' + h(text) + '</div>' : '';
@@ -46,7 +87,7 @@
   }
   function methods(data) {
     const b = data?.bill, p = data?.paymentMethods;
-    if (child() || (b ? !(+b.amount_cents > +(b.paid_cents || 0)) || b.status === 'cancelled' : data?.quotePayment !== true)
+    if (!due(b)
         || !valid(p?.version) || !Array.isArray(p.methods)) return [];
     return p.methods.filter(m => m && m.enabled !== false && ['wechat','alipay','bank','usdt'].includes(m.kind) && /^[0-9a-f]{32}$/.test(m.id)
       && (m.account || m.qr) && (m.kind !== 'usdt' || (m.network && m.account)));
@@ -93,18 +134,19 @@
     })};
     inline.set(node, item);
     const active = () => inline.get(node) === item && visible(node);
-    const fail = () => { if (active()) fallback(node); };
+    let confirmedDue=false;
+    const fail = () => { if (active()) confirmedDue ? fallback(node) : clearInline(node); };
     const parent = node.closest('dialog,.modal,.view') || node.parentElement;
     item.watch.observe(parent, {attributes:true,attributeFilter:['hidden','open','class'],childList:true,subtree:true});
     try {
       const data = initial || await fetchData(id,false);
       if (!active()) return;
       const list = methods(data);
-      if (ticket !== data?.ticket || !list.length || (!data.bill &&
-        (node.dataset.quote === '' || (data.quoteSheetId != null && String(data.quoteSheetId) !== node.dataset.quote)))) {
+      if (ticket !== data?.ticket || !list.length) {
         clearInline(node);
         return;
       }
+      confirmedDue=true;
       const version = Number(data.paymentMethods.version);
       const codes = list.filter(m => m.qr === true);
       const chosen = wanted ? codes.find(m => m.id === wanted) : codes[0];
@@ -418,10 +460,10 @@
     { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' ' + html(currency);
   const back = () => action('back', tr('← К списку','← 返回列表'), 0, 'text-button');
   const paymentLink = () => action('pay', tr('Связаться для оплаты','联系付款'), 0, 'btn primary payment-link');
-  function invoice(bill, equivalents, cancelled) {
-    if (cancelled) return '<p class="muted">' + label('cancelled') + '</p>';
+  function invoice(bill, equivalents, cancelled, sheet=false) {
+    if (cancelled || bill?.status==='cancelled' || bill?.bill_status==='cancelled') return '<p class="muted">' + label('cancelled') + '</p>';
     if (bill?.amount_cents == null || !Number.isSafeInteger(Number(bill.amount_cents)) || !bill.currency) {
-      return '<p class="muted">' + tr('Счёт ещё не выставлен','暂未出账') + '</p>';
+      return '<p class="muted">' + (sheet ? window.cargoTicket.sheetNotice() : tr('Счёт ещё не выставлен','暂未出账')) + '</p>';
     }
     const paid = count(bill.paid_cents), due = Math.max(0, Number(bill.amount_cents) - paid);
     const title = due ? (paid ? tr('Оплачено частично','部分付款') : tr('К оплате','待付款')) : tr('Оплачено','已付清');
@@ -483,7 +525,7 @@
       + '<p class="muted">' + (window.cargoDispatchLabel?.(row) || label(row.status)) + ' · ' + tr('Заявлено ','申请 ') + count(row.requested)
       + ' · ' + tr('Добавлено складом ','仓库补入 ') + count(row.total - row.requested)
       + ' · ' + tr('Отсканировано ','已扫出库 ') + count(row.sent) + ' / ' + count(row.total)
-      + '</p><div class="bill-body">' + invoice(row, row.equivalents, row.status === 'cancelled') + '</div></article>';
+      + '</p>' + window.cargoTicket.summary(row,false) + '<div class="bill-body">' + invoice(row, row.equivalents, row.status === 'cancelled', window.cargoTicket.hasSheet(row)) + '</div></article>';
   }
   function renderList(data) {
     const tickets = mode === 'tickets';
@@ -515,11 +557,11 @@
         + html(q.weight_kg ?? i.weight_kg ?? '—') + tr(' кг',' 公斤') + '<br><b>'
         + (q.amount == null ? tr('Нет оценки','暂未报价') : html(q.amount) + ' ' + html(q.currency)) + '</b></div></article>';
     }).join('');
-    const bill = balance ? (balance.quotePayment && !balance.bill ? '' : invoice(balance.bill, balance.equivalents, s.status === 'cancelled'))
+    const bill = balance ? invoice(balance.bill, balance.equivalents, s.status === 'cancelled', !!detail.quoteSheet && !detail.quoteSheet.needsRefresh)
       : '<div class="bill-meta">' + tr('Счёт недоступен.', '暂时无法读取账单。') + action('retry', tr('Повторить','重试')) + '</div>';
     return back() + '<article class="surface bill-row"><header><div><h2>' + html(s.ticket_number || s.customer_code)
       + '</h2><time>' + time(s.created_at) + '</time></div><span class="badge">' + (window.cargoDispatchLabel?.(s) || label(s.status)) + '</span></header>'
-      + '<div class="bill-body">' + bill + '</div>' 
+      + window.cargoTicket.steps(s) + '<div class="bill-body">' + bill + '</div>' 
       + window.ticketKit.files(detail) + '</article>'
       + '<section class="surface manifest"><div class="manifest-title"><h2>' + tr('Состав отправки','货件清单') + '</h2>' + tools
       + '</div><p class="muted">' + tr('Оценки по посылкам предварительные. К оплате — сумма по счёту.', '单件报价仅供参考，费用以整票账单为准。')

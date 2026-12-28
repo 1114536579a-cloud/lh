@@ -365,3 +365,21 @@ progress::-webkit-progress-value { background:#069b81 }
  .tc-checkout .tc-scan-info button.tc-btn,#cc-dialog .tc-checkout .tc-scan-info button.tc-btn{justify-self:center}
 }
 
+
+/* Shared shipment progress, invoice and photo summary. */
+.lh-ticket {grid-column:1/-1;min-width:0;margin:9px 0 2px;line-height:1.5}
+.lh-ticket .lh-meta {display:flex;flex-flow:row wrap;gap:5px 12px;align-items:center;color:#4b6480;font-size:12px;overflow-wrap:anywhere}
+.lh-ticket .lh-meta strong {color:#175e5d;font-size:13px}
+.lh-ticket .lh-meta .lh-due {color:#994c07}
+.lh-ticket .lh-meta time {margin-left:auto;font-size:12px;color:#506881}
+.lh-phases {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:7px 0 10px;font-size:12px;line-height:1.35;text-align:center}
+.lh-phases span {color:#62728a;min-width:0;overflow-wrap:anywhere}
+.lh-phases span:before {content:"";display:block;height:4px;margin-bottom:6px;background:#dfe7f1;border-radius:4px}
+.lh-phases .passed:before {background:#5ac9b4}
+.lh-phases [aria-current] {color:#06675d;font-weight:700}
+.lh-phases [aria-current]:before {background:#087967}
+.lh-action {box-sizing:border-box;display:flex;flex-flow:row wrap;align-items:center;gap:4px 15px;width:100%;padding:12px 15px;color:#834003;background:#fffaee;border:1px solid #efd1a0;border-radius:12px;text-align:left;font-size:14px;cursor:pointer;overflow-wrap:anywhere}
+.lh-action b:last-child {color:#104eb4;margin-left:auto}
+.lh-action:hover {background:#fff3dc}
+#customerTodo:empty {display:none}
+@media(max-width:470px){.lh-ticket .lh-meta time{margin-left:0}.lh-phases{font-size:11px}.lh-action{font-size:13px}}

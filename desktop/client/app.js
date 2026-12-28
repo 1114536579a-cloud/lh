@@ -473,7 +473,7 @@ const copy = {
   pending: ['Ещё не на складе', '尚未到仓'],
   warehouse: ['На складе', '仓库库存'],
   dispatched: ['Отправлено', '已发货'],
-  outboundCheck: ['Сверка на складе', '待仓库确认'],
+  outboundCheck: ['Сверка на складе', '仓库核对'],
   consolidating: ['Консолидация', '正在合箱'],
   shipmentComplete: ['Отправлено', '发货完成'],
   stageHint: ['Идёт сверка трек-номеров перед упаковкой.', '仓库正在核对单号，确认后开始合箱。'],
@@ -821,6 +821,7 @@ function renderOverview() {
   $('#stats').innerHTML = ['total', 'pending', 'warehouse', 'dispatched', 'exceptions'].map(key =>
     '<button type="button" data-bucket="' + (key === 'total' ? '' : key) + '"><svg aria-hidden="true"><use href="#stat-' + key + '"></use></svg><strong>' + (Number(counts[key]) || 0)
     + '</strong><span>' + t(key === 'dispatched' ? 'dispatchNotice' : key) + '</span></button>').join('');
+  $('#customerTodo').innerHTML = window.cargoTicket?.todo(shipments(),'data-invoice') || '';
   const recent = items().slice(0, 5);
   $('#recent').innerHTML = recent.map(item => '<div class="activity-row"><div><button type="button" class="text-button tracking" data-package="'
     + Number(item.id) + '">' + e(item.tracking_number) + '</button><br>' + badge(parcelStage(item), true)
@@ -876,7 +877,7 @@ function renderPackages() {
 }
 
 function invoiceButton(s) {
-  return s.status === 'cancelled' ? '' : '<button class="text-button" type="button" data-invoice="' + Number(s.id) + '">' + t('billLink') + '</button>';
+  return s.status === 'cancelled' ? '' : '<button class="text-button" type="button" data-invoice="' + Number(s.id) + '">' + (window.cargoTicket?.due(s) ? t('billLink') : lang==='zh' ? '货号账单' : 'Счёт по партии') + '</button>';
 }
 
 function renderShipments() {
@@ -903,7 +904,7 @@ function renderShipments() {
       + '<div>' + badge(stageLabel(stageOf(s))) + '<div class="progress"><progress value="' + scanned + '" max="' + Math.max(total, 1)
       + '" aria-label="' + t(hasBoxWorkflow(s) ? 'boxScanned' : 'scanned') + '"></progress><b>' + scanned + '/' + total + '</b></div>'
       + (active ? '<small>' + t(hasBoxWorkflow(s) ? 'boxNotScanned' : 'unscanned') + ' · ' + Math.max(0, total - scanned) + '</small>' : '') + '</div>'
-      + '<div><button class="text-button" type="button" data-shipment="' + Number(s.id) + '">' + t('details') + '</button>' + invoiceButton(s) + cancel + '</div></article>';
+      + '<div><button class="text-button" type="button" data-shipment="' + Number(s.id) + '">' + t('details') + '</button>' + invoiceButton(s) + cancel + '</div>' + (window.cargoTicket?.summary(s)||'') + '</article>';
   }).join('') || empty(shipments().length ? 'noMatch' : 'nothing');
   renderPageControls('shipments');
   disableWrites();
@@ -1600,7 +1601,7 @@ function renderShipmentDetail(result, onlyUnscanned) {
       + t(hasOperationStage ? 'boxScanAt' : 'sentAt') + ' · ' + date(item.scanned_at || item.dispatched_at) + '</small></div></div>';
   }).join('');
   $('#detailBody').innerHTML = '<h2>' + t('mark') + ' ' + e(mark(shipment)) + '</h2><p><b>' + t('shipmentCode') + ' · '
-    + e(shipment.ticket_number || t('waitingCargo')) + '</b> ' + badge(stageLabel(stage)) + '</p>' + shipmentHint(shipment)
+    + e(shipment.ticket_number || t('waitingCargo')) + '</b> ' + badge(stageLabel(stage)) + '</p>' + (window.cargoTicket?.steps(shipment)||'') + shipmentHint(shipment)
     + '<p class="muted">' + t('dateRequested') + ' · ' + date(shipment.created_at)
     + (shipment.dispatched_at ? ' · ' + t('dateComplete') + ' ' + date(shipment.dispatched_at) : '') + '</p>'
     + (shipment.customer_note ? '<p class="muted">' + e(shipment.customer_note) + '</p>' : '')
