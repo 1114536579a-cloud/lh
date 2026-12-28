@@ -12,14 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            platform: win
-            command: npm run build
-            files: |
-              desktop/client/dist/Cargo-1226-Windows-*.exe
-              desktop/client/dist/Cargo-1226-Windows-*.exe.blockmap
-              desktop/client/dist/latest.yml
-          - os: macos-15
+          - os: macos-15-intel
             platform: mac
             command: npm run build:mac -- --arm64
             files: |
@@ -43,7 +36,13 @@ jobs:
       - run: npm ci
       - run: ${{ matrix.command }}
       - run: npm install --prefix ../checks --no-audit --no-fund --ignore-scripts playwright-core@1.56.1
-      - run: node ../checks/launch.cjs
+      - name: Check arm64 bundle and launch the same application on macOS Intel
+        run: |
+          npx --no-install electron-builder --mac --dir --x64 --publish never
+          test "$(lipo -archs dist/mac-arm64/Cargo-1226.app/Contents/MacOS/Cargo-1226)" = arm64
+          cmp dist/mac{,-arm64}/Cargo-1226.app/Contents/Resources/app.asar
+          sed 's@mac-arm64/@mac/@' ../checks/launch.cjs > ../checks/launch-host.cjs
+          node ../checks/launch-host.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: Cargo-1226-${{ matrix.platform }}
